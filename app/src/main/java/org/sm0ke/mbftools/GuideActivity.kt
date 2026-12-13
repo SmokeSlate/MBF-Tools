@@ -1,5 +1,6 @@
 package org.sm0ke.mbftools
 
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -10,13 +11,13 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.widget.doAfterTextChanged
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -41,30 +42,26 @@ class GuideActivity : ComponentActivity() {
     private lateinit var primaryButton: Button
     private lateinit var nextButton: Button
     private lateinit var backButton: Button
-    private lateinit var precheckPanel: android.view.View
     private lateinit var pairingPanel: android.view.View
     private lateinit var pairDetailsPanel: android.view.View
     private lateinit var connectPanel: android.view.View
-    private lateinit var multipleAccountsCheckBox: CheckBox
-    private lateinit var unlockCodeCheckBox: CheckBox
     private lateinit var pairingCodeInput: EditText
     private lateinit var pairingPortInput: EditText
     private lateinit var debugPortInput: EditText
     private lateinit var changeDetailsButton: Button
     private lateinit var detectPairingPortButton: Button
     private lateinit var detectPortButton: Button
-    private lateinit var openFixFormButton: Button
-    private lateinit var openFaqButton: Button
-    private lateinit var shareDebugLogsButton: Button
 
-    @Volatile private var connectedDeviceName: String? = null
+    private var connectedDeviceName: String? = null
+    private var connectionChecked = false
 
     private var stepIndex = 0
     private val autoOpenedSteps = mutableSetOf<Int>()
-    private val autoDetectedDebugPortSteps = mutableSetOf<Int>()
     private var detectedWirelessDebugging = false
-    private var hasAutoLaunchedCompletedSetup = false
-    private var pairDetailsExpanded = true
+    private var hasPromptedLaunchAfterSetup = false
+    private var pairDetailsExpanded = false
+    private var busy = false
+    private var refreshing = false
 
     private val steps by lazy {
         listOf(
@@ -74,7 +71,7 @@ class GuideActivity : ComponentActivity() {
                         captionRes = R.string.guide_caption_welcome,
                         imageRes = R.drawable.guide_step_intro_logo,
                         primaryLabelRes = null,
-                        panel = GuidePanel.PRECHECK,
+                        panel = GuidePanel.NONE,
                         primaryAction = null
                 ),
                 GuideStep(
@@ -109,18 +106,18 @@ class GuideActivity : ComponentActivity() {
                         bodyRes = R.string.guide_step_wireless_menu_body,
                         captionRes = R.string.guide_caption_dev_settings,
                         imageRes = R.drawable.guide_step_dev_options,
-                        primaryLabelRes = R.string.action_open_developer_settings,
+                        primaryLabelRes = R.string.open_wireless_debug,
                         panel = GuidePanel.NONE,
-                        primaryAction = { openDeveloperOptions() }
+                        primaryAction = { openWirelessDebugMenu() }
                 ),
                 GuideStep(
                         titleRes = R.string.guide_step_wireless_title,
                         bodyRes = R.string.guide_step_wireless_body,
                         captionRes = R.string.guide_caption_wireless_debugging,
                         imageRes = R.drawable.guide_step_wireless_debugging,
-                        primaryLabelRes = null,
+                        primaryLabelRes = R.string.open_wireless_debug,
                         panel = GuidePanel.NONE,
-                        primaryAction = null
+                        primaryAction = { openWirelessDebugMenu() }
                 ),
                 GuideStep(
                         titleRes = R.string.guide_step_pair_title,
@@ -135,10 +132,10 @@ class GuideActivity : ComponentActivity() {
                         titleRes = R.string.guide_step_launch_title,
                         bodyRes = R.string.guide_step_launch_body,
                         captionRes = R.string.guide_caption_launch_mbf,
-                        imageRes = R.drawable.guide_step_launch_mbf,
-                        primaryLabelRes = R.string.action_launch_integrated_mbf,
+                        imageRes = R.drawable.guide_step_intro_logo,
+                        primaryLabelRes = null,
                         panel = GuidePanel.NONE,
-                        primaryAction = { launchIntegratedMbf() }
+                        primaryAction = null
                 )
         )
     }
@@ -147,7 +144,10 @@ class GuideActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         setContentView(R.layout.activity_guide)
+        studioNav(setup = true)
 
+        savedInstanceState?.getIntArray("openedSteps")?.let { autoOpenedSteps.addAll(it.toList()) }
+        findViewById<Button>(R.id.btnPairDebugMenu).setOnClickListener { if (!busy) openWirelessDebugMenu() }
         stepCounter = findViewById(R.id.txtStepCounter)
         stepTitle = findViewById(R.id.txtGuideTitle)
         stepBody = findViewById(R.id.txtGuideBody)
@@ -158,35 +158,21 @@ class GuideActivity : ComponentActivity() {
         primaryButton = findViewById(R.id.btnGuidePrimary)
         nextButton = findViewById(R.id.btnGuideNext)
         backButton = findViewById(R.id.btnGuideBack)
-        precheckPanel = findViewById(R.id.panelGuidePrecheck)
         pairingPanel = findViewById(R.id.panelGuidePair)
         pairDetailsPanel = findViewById(R.id.panelGuidePairDetails)
         connectPanel = findViewById(R.id.panelGuideConnect)
-        multipleAccountsCheckBox = findViewById(R.id.checkboxGuideMultipleAccounts)
-        unlockCodeCheckBox = findViewById(R.id.checkboxGuideUnlockCode)
         pairingCodeInput = findViewById(R.id.inputGuidePairingCode)
         pairingPortInput = findViewById(R.id.inputGuidePairingPort)
         debugPortInput = findViewById(R.id.inputGuideDebugPort)
         changeDetailsButton = findViewById(R.id.btnGuideChangeDetails)
         detectPairingPortButton = findViewById(R.id.btnGuideDetectPairingPort)
         detectPortButton = findViewById(R.id.btnGuideDetectPort)
-        openFixFormButton = findViewById(R.id.btnGuideFixForm)
-        openFaqButton = findViewById(R.id.btnGuideFaq)
-        shareDebugLogsButton = findViewById(R.id.btnGuideShareDebugLogs)
 
         pairingPortInput.setText(AppPrefs.getPairingPort(this))
         debugPortInput.setText(AppPrefs.getDebugPort(this))
-        pairDetailsExpanded = pairingPortInput.text.isNotBlank() || debugPortInput.text.isNotBlank()
 
-        val precheckListener =
-                android.widget.CompoundButton.OnCheckedChangeListener { _, _ ->
-                    updateNextAvailability()
-                }
-        multipleAccountsCheckBox.setOnCheckedChangeListener(precheckListener)
-        unlockCodeCheckBox.setOnCheckedChangeListener(precheckListener)
 
-        findViewById<Button>(R.id.btnOpenAdvancedSmall).setOnClickListener { openAdvanced() }
-
+        pairingCodeInput.doAfterTextChanged { updateNextAvailability() }
         pairingCodeInput.setOnEditorActionListener { _, actionId, event ->
             val isSubmit =
                     actionId == EditorInfo.IME_ACTION_DONE ||
@@ -208,19 +194,20 @@ class GuideActivity : ComponentActivity() {
         detectPairingPortButton.setOnClickListener { detectPairingPort() }
 
         detectPortButton.setOnClickListener { detectDebugPort() }
-        openFixFormButton.setOnClickListener { openUrl(FIX_FORM_URL) }
-        openFaqButton.setOnClickListener { openUrl(FAQ_PAGE_URL) }
-        shareDebugLogsButton.setOnClickListener {
-            DebugShareHelper.share(this, "Guide", onBusyChanged = ::setBusy)
-        }
 
         backButton.setOnClickListener { goBackOneStep() }
+
+        findViewById<Button>(R.id.btnGuideMod).setOnClickListener {
+            if (!busy) startActivity(QuestActivity.setup(this))
+        }
+        findViewById<Button>(R.id.btnGuideManual).setOnClickListener { launchIntegratedMbf() }
 
         nextButton.setOnClickListener {
             if (stepIndex < steps.lastIndex) {
                 stepIndex += 1
                 renderStep()
             } else {
+                startActivity(Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
                 finish()
             }
         }
@@ -238,12 +225,6 @@ class GuideActivity : ComponentActivity() {
         )
 
         stepIndex = computeInitialStep()
-        if (stepIndex < 0) {
-            AppLog.info("Guide", "Setup already complete on guide open. Returning to home screen.")
-            startActivity(Intent(this, HomeActivity::class.java))
-            finish()
-            return
-        }
         if (stepIndex > STEP_PRECHECK) {
             AppLog.info(
                     "Guide",
@@ -253,18 +234,14 @@ class GuideActivity : ComponentActivity() {
 
         updatePairSummary()
         renderStep()
+    }
 
-        // When auto-skipping to the Wireless Debugging step, the openDeveloperOptions() call
-        // inside maybeAutoOpenCurrentStep() fires during onCreate() — before the activity is
-        // fully resumed — so the system silently drops it. Re-fire it after the activity
-        // settles to guarantee developer settings actually opens.
-        if (stepIndex == STEP_WIRELESS_MENU) {
-            mainHandler.postDelayed({ openDeveloperOptions() }, 400)
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putIntArray("openedSteps", autoOpenedSteps.toIntArray())
+        super.onSaveInstanceState(outState)
     }
 
     private fun computeInitialStep(): Int {
-        if (AppPrefs.isSetupComplete(this)) return -1
         return when {
             isDeveloperModeEnabled() && isWirelessDebuggingSettingEnabled() -> STEP_PAIR
             isDeveloperModeEnabled() -> STEP_WIRELESS_MENU
@@ -276,6 +253,24 @@ class GuideActivity : ComponentActivity() {
         super.onResume()
         refreshGuideState()
         startPolling()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || busy) return
+        val nextStep = when {
+            stepIndex in STEP_SETTINGS..STEP_WIRELESS_ENABLE &&
+                isWirelessDebuggingSettingEnabled() && isDeveloperModeEnabled() -> STEP_PAIR
+            stepIndex in STEP_SETTINGS..STEP_BUILD_NUMBER && isDeveloperModeEnabled() -> STEP_WIRELESS_MENU
+            else -> stepIndex
+        }
+        if (stepIndex != nextStep) {
+            stepIndex = nextStep
+            renderStep()
+        } else {
+            maybePromptToLaunchAfterSetup()
+            maybeAutoOpenCurrentStep()
+        }
     }
 
     override fun onPause() {
@@ -294,11 +289,22 @@ class GuideActivity : ComponentActivity() {
         AppPrefs.setCurrentGuideStep(this, getString(step.titleRes))
         AppLog.info("Guide", "Showing step ${stepIndex + 1}/${steps.size}: ${getString(step.titleRes)}")
         stepCounter.text = getString(R.string.guide_step_counter, stepIndex + 1, steps.size)
+        findViewById<android.widget.ProgressBar>(R.id.guideProgress).progress = stepIndex + 1
         stepTitle.setText(step.titleRes)
         stepBody.setText(step.bodyRes)
         stepCaption.setText(step.captionRes)
-        stepImage.setImageResource(step.imageRes ?: android.R.drawable.ic_menu_gallery)
+        stepImage.setImageResource(when (stepIndex) {
+            STEP_PRECHECK -> R.drawable.studio_game
+            STEP_LAUNCH -> R.drawable.studio_pack
+            else -> step.imageRes ?: android.R.drawable.ic_menu_gallery
+        })
         updatePanelVisibility(step.panel)
+        val launch = stepIndex == STEP_LAUNCH
+        val visible = android.view.View.VISIBLE
+        val gone = android.view.View.GONE
+        findViewById<android.view.View>(R.id.guideLaunchActions).visibility = if (launch) visible else gone
+        guideStatus.visibility = if (launch) gone else visible
+        findViewById<android.widget.ScrollView>(R.id.guideScroll).scrollTo(0, 0)
         if (step.primaryLabelRes != null && step.primaryAction != null) {
             primaryButton.visibility = android.view.View.VISIBLE
             primaryButton.setText(step.primaryLabelRes)
@@ -306,18 +312,21 @@ class GuideActivity : ComponentActivity() {
         } else {
             primaryButton.visibility = android.view.View.GONE
         }
-        backButton.isEnabled = stepIndex > 0
+        backButton.visibility = if (stepIndex == 0) gone else visible
+        nextButton.visibility = if (launch) gone else visible
+        backButton.isEnabled = !busy && stepIndex > 0
         nextButton.text =
                 getString(
                         if (stepIndex == steps.lastIndex) R.string.guide_action_finish
                         else R.string.guide_action_next
                 )
-        maybeAutoOpenCurrentStep()
+        if (hasWindowFocus()) maybeAutoOpenCurrentStep()
         updateNextAvailability()
         refreshGuideState()
     }
 
     private fun goBackOneStep(): Boolean {
+        if (busy) return true
         if (stepIndex <= 0) {
             return false
         }
@@ -348,35 +357,47 @@ class GuideActivity : ComponentActivity() {
     }
 
     private fun updatePanelVisibility(panel: GuidePanel) {
-        precheckPanel.visibility =
-                if (panel == GuidePanel.PRECHECK) android.view.View.VISIBLE
-                else android.view.View.GONE
         pairingPanel.visibility =
                 if (panel == GuidePanel.PAIR) android.view.View.VISIBLE else android.view.View.GONE
         connectPanel.visibility =
-                if (panel == GuidePanel.CONNECT) android.view.View.VISIBLE
+                if (panel == GuidePanel.CONNECT || panel == GuidePanel.PAIR) android.view.View.VISIBLE
                 else android.view.View.GONE
         updatePairDetailVisibility()
     }
 
     private fun updateNextAvailability() {
-        nextButton.isEnabled =
-                when (stepIndex) {
-                    STEP_PRECHECK ->
-                            multipleAccountsCheckBox.isChecked && unlockCodeCheckBox.isChecked
-                    STEP_BUILD_NUMBER -> isDeveloperModeEnabled()
-                    STEP_WIRELESS_ENABLE -> isWirelessDebuggingEnabled()
-                    else -> true
+        nextButton.isEnabled = !busy && isNextStepAvailable()
+        nextButton.alpha = if (nextButton.isEnabled) 1f else 0.43f
+        nextButton.visibility = if (stepIndex==STEP_LAUNCH || (stepIndex==STEP_PAIR && connectedDeviceName==null)) android.view.View.GONE else android.view.View.VISIBLE
+        studioAvailability(setup=true,busy=busy)
+        val code = pairingCodeInput.text
+        primaryButton.isEnabled = !busy && (stepIndex != STEP_PAIR ||
+                (code.length == 6 && code.all { it in '0'..'9' }))
+        primaryButton.alpha = if (primaryButton.isEnabled) 1f else 0.45f
+        if (stepIndex == STEP_LAUNCH) {
+            val connected = connectedDeviceName != null
+            for (id in listOf(R.id.btnGuideMod, R.id.btnGuideManual)) {
+                findViewById<Button>(id).apply {
+                    isEnabled = !busy && connected
+                    alpha = if (isEnabled) 1f else 0.45f
                 }
+            }
+            guideStatus.visibility = if (connected) android.view.View.GONE else android.view.View.VISIBLE
+        }
     }
 
     private fun refreshGuideState() {
+        if (busy || refreshing) return
+        refreshing = true
         worker.execute {
             val device =
                     runCatching { AdbManager.getAuthorizedDevices(this).firstOrNull() }.getOrNull()
-            connectedDeviceName = device?.name
 
             runOnUiThread {
+                refreshing = false
+                if (isFinishing || isDestroyed || busy) return@runOnUiThread
+                connectedDeviceName = device?.name
+                connectionChecked = true
                 detectedWirelessDebugging = isWirelessDebuggingSettingEnabled()
                 guideStatus.text =
                         if (device != null) {
@@ -384,21 +405,34 @@ class GuideActivity : ComponentActivity() {
                         } else {
                             getString(R.string.status_not_connected)
                         }
-                maybeLaunchCompletedSetup()
+                maybePromptToLaunchAfterSetup()
+                if (stepIndex == STEP_PAIR && hasWindowFocus()) maybeAutoOpenCurrentStep()
                 updateNextAvailability()
             }
         }
     }
 
     private fun pairDevice() {
+        if (busy) return
         val pairingCode = pairingCodeInput.text.toString().trim()
-        if (pairingCode.length != 6) {
+        if (pairingCode.length != 6 || pairingCode.any { it !in '0'..'9' }) {
             AppLog.warn("Guide", "Pairing blocked because the entered pairing code was invalid.")
             toast(getString(R.string.toast_invalid_pairing))
             return
         }
 
-        val enteredPairingPort = pairingPortInput.text.toString().trim().toIntOrNull()
+        val enteredPairingPort = if (pairDetailsExpanded) parseAdbPort(pairingPortInput.text) else null
+        val enteredDebugPort = if (pairDetailsExpanded) parseAdbPort(debugPortInput.text) else null
+        if (pairDetailsExpanded && pairingPortInput.text.isNotBlank() && enteredPairingPort == null) {
+            pairingPortInput.error = getString(R.string.error_pairing_port_range)
+            pairingPortInput.requestFocus()
+            return
+        }
+        if (pairDetailsExpanded && debugPortInput.text.isNotBlank() && enteredDebugPort == null) {
+            debugPortInput.error = getString(R.string.error_debug_port_range)
+            debugPortInput.requestFocus()
+            return
+        }
         AppLog.info(
                 "Guide",
                 if (enteredPairingPort != null) {
@@ -433,8 +467,8 @@ class GuideActivity : ComponentActivity() {
                                     )
                     ) {
                         runCatching {
-                                    debugPortInput.text.toString().trim().toIntOrNull()
-                                            ?: AppPrefs.getDebugPort(this).trim().toIntOrNull()
+                                    enteredDebugPort
+                                            ?: parseAdbPort(AppPrefs.getDebugPort(this))
                                                     ?: AdbManager.detectDebugPort(this)
                                 }
                                 .getOrDefault(0)
@@ -457,6 +491,14 @@ class GuideActivity : ComponentActivity() {
                         )
                     }
 
+            val authorizedDevice =
+                if (connectAttempt.result.getOrNull()?.let(::isSuccessfulConnect) == true) {
+                    runCatching { AdbManager.getAuthorizedDevices(this).firstOrNull()?.name }.getOrNull()
+                        ?.also { runCatching { AdbManager.grantSelfPermissions(this, it) } }
+                } else {
+                    null
+                }
+
             runOnUiThread {
                 setBusy(false)
                 if (enteredPairingPort == null && pairingPort > 0) {
@@ -477,17 +519,8 @@ class GuideActivity : ComponentActivity() {
                                             !command.stdout.startsWith("Failed:", ignoreCase = true)
                             ) {
                                 connectAttempt.result.onSuccess { connectCommand ->
-                                    if (isSuccessfulConnect(connectCommand)) {
-                                        connectedDeviceName =
-                                                AdbManager.getAuthorizedDevices(this)
-                                                        .firstOrNull()
-                                                        ?.name
-                                        runCatching {
-                                            AdbManager.grantSelfPermissions(
-                                                    this,
-                                                    connectedDeviceName
-                                            )
-                                        }
+                                    if (isSuccessfulConnect(connectCommand) && authorizedDevice != null) {
+                                        connectedDeviceName = authorizedDevice
                                         AppPrefs.setSetupComplete(this, true)
                                         AppLog.info(
                                                 "Guide",
@@ -607,21 +640,10 @@ class GuideActivity : ComponentActivity() {
         )
     }
 
-    private fun isSuccessfulConnect(command: AdbCommandResult): Boolean {
-        return command.exitCode == 0 && command.stdout.contains("connected", ignoreCase = true)
-    }
-
-    private fun autoDetectDebugPortIfNeeded() {
-        if (stepIndex !in setOf(STEP_WIRELESS_MENU, STEP_WIRELESS_ENABLE)) {
-            return
-        }
-        if (!autoDetectedDebugPortSteps.add(stepIndex)) {
-            return
-        }
-        detectDebugPort(showToast = false)
-    }
+    private fun isSuccessfulConnect(command: AdbCommandResult): Boolean = command.connected()
 
     private fun launchIntegratedMbf() {
+        if (busy) return
         val device = connectedDeviceName
         if (device == null) {
             AppLog.warn("Guide", "Launch MBF blocked because no headset is connected.")
@@ -668,6 +690,14 @@ class GuideActivity : ComponentActivity() {
                                                     BrowserActivity.EXTRA_BEAT_SABER_VERSION_TAG,
                                                     beatSaberVersionTag
                                             )
+                                            .putExtra(
+                                                    BrowserActivity.EXTRA_INITIAL_BEAT_SABER_VERSION_TAG,
+                                                    beatSaberVersionTag
+                                            )
+                                            .putExtra(
+                                                    BrowserActivity.EXTRA_CONNECTED_DEVICE_NAME,
+                                                    device
+                                            )
                                             .putExtra(BrowserActivity.EXTRA_URL, url)
                             )
                         }
@@ -683,19 +713,19 @@ class GuideActivity : ComponentActivity() {
     }
 
     private fun setBusy(isBusy: Boolean) {
-        primaryButton.isEnabled = !isBusy
+        busy = isBusy
+        updateNextAvailability()
+        findViewById<Button>(R.id.btnPairDebugMenu).isEnabled = !isBusy
         detectPairingPortButton.isEnabled = !isBusy
         detectPortButton.isEnabled = !isBusy
-        shareDebugLogsButton.isEnabled = !isBusy
-        nextButton.isEnabled = !isBusy && isNextStepAvailable()
         backButton.isEnabled = !isBusy && stepIndex > 0
     }
 
     private fun isNextStepAvailable(): Boolean {
         return when (stepIndex) {
-            STEP_PRECHECK -> multipleAccountsCheckBox.isChecked && unlockCodeCheckBox.isChecked
             STEP_BUILD_NUMBER -> isDeveloperModeEnabled()
             STEP_WIRELESS_ENABLE -> isWirelessDebuggingEnabled()
+            STEP_PAIR -> connectedDeviceName != null
             else -> true
         }
     }
@@ -726,7 +756,7 @@ class GuideActivity : ComponentActivity() {
     }
 
     private fun autofillPairingPort(port: Int) {
-        if (port <= 0 || pairingPortInput.text.toString().trim().toIntOrNull() != null) {
+        if (port <= 0) {
             return
         }
         pairingPortInput.setText(port.toString())
@@ -737,11 +767,8 @@ class GuideActivity : ComponentActivity() {
     private fun updatePairDetailVisibility() {
         val showPairUi = stepIndex == STEP_PAIR
         val showDetails = showPairUi && pairDetailsExpanded
-        val showCodeInput =
-                showPairUi &&
-                        (pairDetailsExpanded || pairingCodeInput.text.toString().trim().isBlank())
         pairingCodeInput.visibility =
-                if (showCodeInput) android.view.View.VISIBLE else android.view.View.GONE
+                if (showPairUi) android.view.View.VISIBLE else android.view.View.GONE
         pairSummary.visibility =
                 if (showPairUi) android.view.View.VISIBLE else android.view.View.GONE
         changeDetailsButton.visibility =
@@ -759,64 +786,6 @@ class GuideActivity : ComponentActivity() {
                 } else {
                     getString(R.string.guide_pair_summary_ready, pairingPort, debugPort)
                 }
-    }
-
-    private fun openDeveloperOptions(): Boolean {
-        val launched =
-                launchFirstAvailable(
-                        listOf(
-                                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                    `package` = SETTINGS_PACKAGE
-                                    addFlags(
-                                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                                    Intent.FLAG_ACTIVITY_TASK_ON_HOME
-                                    )
-                                },
-                                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                    addFlags(
-                                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                                    Intent.FLAG_ACTIVITY_TASK_ON_HOME
-                                    )
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.Settings\$DevelopmentSettingsDashboardActivity"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.Settings\$DevelopmentSettingsActivity"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.DevelopmentSettings"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                        )
-                )
-
-        if (!launched) {
-            toast(
-                    getString(
-                            R.string.toast_could_not_open,
-                            getString(R.string.target_developer_settings)
-                    )
-            )
-        }
-        return launched
     }
 
     private fun openSettingsAppInfo(): Boolean {
@@ -873,16 +842,16 @@ class GuideActivity : ComponentActivity() {
     }
 
     private fun maybeAutoOpenCurrentStep() {
-        if (!autoOpenedSteps.add(stepIndex)) {
-            autoDetectDebugPortIfNeeded()
-            return
-        }
+        if (busy || isFinishing || isDestroyed) return
+        if (stepIndex == STEP_PAIR && (!connectionChecked || connectedDeviceName != null ||
+                    pairingCodeInput.text.isNotEmpty())) return
+        if (!autoOpenedSteps.add(stepIndex)) return
 
         when (stepIndex) {
             STEP_SETTINGS -> openSettingsAppInfo()
-            STEP_WIRELESS_MENU -> openDeveloperOptions()
+            STEP_WIRELESS_MENU, STEP_PAIR -> openWirelessDebugMenu()
+            STEP_WIRELESS_ENABLE -> if (!isWirelessDebuggingSettingEnabled()) openWirelessDebugMenu()
         }
-        autoDetectDebugPortIfNeeded()
     }
 
     private fun isDeveloperModeEnabled(): Boolean {
@@ -916,20 +885,20 @@ class GuideActivity : ComponentActivity() {
         return getIntGlobal() == 1 || getIntSecure() == 1
     }
 
-    private fun maybeLaunchCompletedSetup() {
-        if (hasAutoLaunchedCompletedSetup || connectedDeviceName == null) {
+    private fun maybePromptToLaunchAfterSetup() {
+        if (!hasWindowFocus() || hasPromptedLaunchAfterSetup || connectedDeviceName == null) {
             return
         }
         if (!isDeveloperModeEnabled() || !isWirelessDebuggingEnabled()) {
             return
         }
 
-        hasAutoLaunchedCompletedSetup = true
+        hasPromptedLaunchAfterSetup = true
         if (stepIndex != STEP_LAUNCH) {
             stepIndex = STEP_LAUNCH
             renderStep()
         }
-        launchIntegratedMbf()
+
     }
 
     private fun launchFirstAvailable(intents: List<Intent>): Boolean {
@@ -960,7 +929,7 @@ class GuideActivity : ComponentActivity() {
         private const val DEVELOPMENT_SETTINGS_KEY = "development_settings_enabled"
         private const val ADB_ENABLED_KEY = "adb_enabled"
         private const val FIX_FORM_URL = "https://wiki.sm0ke.org/fix"
-        private const val FAQ_PAGE_URL = "https://wiki.sm0ke.org/#/faq"
+        private const val FAQ_PAGE_URL = "https://wiki.sm0ke.org/faq"
         private const val POLL_INTERVAL_MS = 3_000L
     }
 }
@@ -982,7 +951,6 @@ private data class GuideConnectAttempt(
 )
 
 private enum class GuidePanel {
-    PRECHECK,
     NONE,
     PAIR,
     CONNECT

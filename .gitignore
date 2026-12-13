@@ -43,3 +43,5 @@ api/.wrangler*/
 
 # Tooling scratch
 .playwright-mcp/
+
+/app/local-agent/

@@ -1,0 +1,6 @@
+tunnel: 9f23f4cb-1b32-48d7-8f7b-17a70c366759
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: staff.mbf.tools
+    service: http://staff:8080
+  - service: http_status:404

@@ -16,6 +16,8 @@ data class SharedLogReceipt(
 )
 
 object DiagnosticsShareClient {
+    private val shareCodePattern = Regex("[a-z0-9]{5}")
+
     fun upload(backendUrl: String, payload: JSONObject): SharedLogReceipt {
         val normalizedUrl = backendUrl.trim()
         require(normalizedUrl.isNotBlank()) { "Enter the log backend URL first." }
@@ -62,10 +64,16 @@ object DiagnosticsShareClient {
             )
         }
 
+        val code = (json.opt("code") as? String)?.trim().orEmpty()
+        val command = (json.opt("command") as? String)?.trim().orEmpty()
+        check(shareCodePattern.matches(code) && command == "!s $code") {
+            "The log backend did not return a valid share code and command."
+        }
+
         return SharedLogReceipt(
-                code = json.optString("code"),
-                command = json.optString("command"),
-                viewerUrl = json.optString("viewerUrl"),
+                code = code,
+                command = command,
+                viewerUrl = json.optString("viewerUrl").ifBlank { normalizedUrl.trimEnd('/') + "/$code" },
                 summaryUrl = json.optString("summaryUrl"),
                 messageUrl = json.optString("messageUrl"),
                 summary = json.optString("summary")

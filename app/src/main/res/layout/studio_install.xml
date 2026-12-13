@@ -1,0 +1,35 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/installPanels" android:layout_width="match_parent" android:layout_height="0dp"
+    android:layout_weight="1" android:visibility="gone" android:orientation="horizontal">
+    <LinearLayout style="@style/StudioCard" android:orientation="vertical" android:layout_marginEnd="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView style="@style/StudioLabel" android:layout_width="0dp" android:layout_weight="1" android:text="Install logs"/>
+            <TextView android:id="@+id/installElapsed" style="@style/StudioBody" android:layout_width="wrap_content" android:fontFamily="monospace"/>
+        </LinearLayout>
+        <ScrollView android:id="@+id/installScroll" android:layout_width="match_parent" android:layout_height="0dp"
+            android:layout_weight="1" android:layout_marginTop="14dp" android:fadeScrollbars="false">
+            <TextView android:id="@+id/installLog" style="@style/StudioBody" android:fontFamily="monospace"
+                android:textSize="14sp" android:lineSpacingExtra="6dp" android:textIsSelectable="true" android:paddingEnd="8dp"/>
+        </ScrollView>
+    </LinearLayout>
+    <ScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+        android:layout_marginStart="8dp" android:background="@drawable/studio_panel" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="22dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/installPercent" style="@style/StudioTitle" android:layout_width="wrap_content" android:textColor="#80F0D2"/>
+                <TextView android:id="@+id/installEta" style="@style/StudioBody" android:layout_width="0dp"
+                    android:layout_weight="1" android:gravity="end" android:layout_marginStart="12dp"/>
+            </LinearLayout>
+            <ProgressBar android:id="@+id/installBar" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent" android:layout_height="12dp" android:layout_marginTop="10dp"
+                android:progressDrawable="@drawable/studio_progress" android:max="100" android:indeterminate="false"/>
+            <TextView android:id="@+id/installCurrent" style="@style/StudioStatus" android:layout_marginTop="12dp"
+                android:textSize="16sp" android:minLines="2" android:accessibilityLiveRegion="polite"/>
+            <LinearLayout android:id="@+id/installStages" android:orientation="vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:layout_marginBottom="10dp"/>
+            <TextView style="@style/StudioBody" android:layout_marginTop="12dp" android:textSize="14sp"
+                android:text="Keep your Quest awake. Manage Game opens after verification."/>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

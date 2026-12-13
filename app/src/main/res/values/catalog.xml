@@ -1,0 +1,26 @@
+<resources>
+    <string name="catalog_add_mods">Add Mods</string>
+    <string name="catalog_import">Import Files</string>
+    <string name="catalog_search">Search mods or authors</string>
+    <string name="catalog_back">‹  %1$s</string>
+    <string name="catalog_loading">Loading tracks…</string>
+    <string name="catalog_retry">Couldn’t load tracks. Retry</string>
+    <string name="catalog_importing">Checking the game and importing…</string>
+    <string name="catalog_install">Install</string>
+    <string name="catalog_installed">Installed</string>
+    <string name="catalog_details">Details</string>
+    <string name="catalog_installing">Installing…</string>
+    <string name="catalog_pause">Pause after this track</string>
+    <string name="catalog_pausing">Pausing…</string>
+    <string name="catalog_resume">Resume</string>
+    <string name="catalog_try_again">Try again</string>
+    <string name="catalog_playlist">Download playlist and songs</string>
+    <string name="catalog_model">Download model</string>
+    <string name="sort_by">Sort by %1$s</string>
+    <string name="sort_descending">Descending. Switch to ascending</string>
+    <string name="sort_ascending">Ascending. Switch to descending</string>
+    <string name="sort_shuffle">Show another random selection</string>
+    <string name="sort_up">↑</string>
+    <string name="sort_down">↓</string>
+    <string name="sort_again">↻</string>
+</resources>

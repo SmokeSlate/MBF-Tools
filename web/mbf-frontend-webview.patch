@@ -1,0 +1,44 @@
+diff --git a/mbf-site/src/AdbServerWebSocketConnector.ts b/mbf-site/src/AdbServerWebSocketConnector.ts
+index 30a1705..5b2bd39 100644
+--- a/mbf-site/src/AdbServerWebSocketConnector.ts
++++ b/mbf-site/src/AdbServerWebSocketConnector.ts
+@@ -12,27 +12,25 @@ class BridgeData {
+   readonly pingAddress: string;
+   readonly isLocal: boolean;
+ 
+-  constructor(bridge: string) {
+-    // Tsc doesn't know about URL.parse, so we need to cast it to any.
+-    const parseUrl = (URL as any).parse as (url: string | URL, base?: string | URL) => URL | null;
+-
+-    const parsed = (/^https?:\/\//i).exec(bridge) ? parseUrl(bridge)! : parseUrl(`http://${bridge}`)!;
+-    this.bridge = parsed ? parsed.host : "127.0.0.1:25037";
+-    this.websocketAddress = `ws${parsed.protocol.toLowerCase() == "https:" ? "s" : ""}://${this.bridge}/bridge`;
++  constructor(parsed: URL) {
++    this.bridge = parsed.host;
++    this.websocketAddress = `ws${parsed.protocol === "https:" ? "s" : ""}://${this.bridge}/bridge`;
+     this.pingAddress = `${parsed.protocol}//${this.bridge}/bridge/ping`;
+-    this.isLocal = parsed != null && ["127.0.0.1", "localhost"].includes(parsed.hostname.toLowerCase());
++    this.isLocal = ["127.0.0.1", "localhost"].includes(parsed.hostname);
+   }
+ }
+ 
+ export const bridgeData = (() => {
+   const params = new URLSearchParams(location.search);
++  const bridge = params.get("bridge");
++  if (bridge === null) return undefined;
+ 
+-  if (params.has("bridge") && params.get("bridge") === "") {
+-    return new BridgeData(location.href);
+-  }
+-
+-  if (params.has("bridge")) {
+-    return new BridgeData(params.get("bridge")!);
++  const address = bridge === "" ? location.href :
++    /^https?:\/\//i.test(bridge) ? bridge : `http://${bridge}`;
++  try {
++    return new BridgeData(new URL(address));
++  } catch {
++    return undefined;
+   }
+ })();
+ 

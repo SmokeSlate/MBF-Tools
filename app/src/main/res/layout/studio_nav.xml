@@ -1,0 +1,22 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingLeft="28dp" android:paddingRight="28dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+        android:background="#0B101A">
+        <ImageView android:layout_width="138dp" android:layout_height="36dp"
+            android:src="@drawable/mbf_tools_long_logo" android:contentDescription="@string/app_name"/>
+        <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+        <HorizontalScrollView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:scrollbars="none">
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:gravity="center_vertical">
+                <Button style="@style/ChatNav" android:id="@+id/chatHome" android:text="@string/chat_home" />
+                <Button style="@style/ChatNav" android:id="@+id/chatGame" android:text="@string/manage_game" />
+                <Button style="@style/ChatNav" android:id="@+id/chatDiagnostics" android:text="@string/chat_support"
+                   />
+                <Button style="@style/ChatNav" android:id="@+id/chatAdvanced" android:text="@string/chat_advanced" />
+                <Button style="@style/ChatNav" android:id="@+id/chatLaunch" android:text="@string/open_game"
+                    android:layout_marginStart="16dp" android:textColor="#072922"
+                    android:background="@drawable/chat_launch" android:drawableStart="@drawable/chat_play"
+                    android:drawablePadding="8dp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+    </LinearLayout>

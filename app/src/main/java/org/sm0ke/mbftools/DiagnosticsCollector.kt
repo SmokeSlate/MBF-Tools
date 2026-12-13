@@ -250,114 +250,21 @@ object DiagnosticsCollector {
             gameId: String,
             beatSaberInfo: JSONObject
     ): JSONObject {
-        val storageRoots = listOf("/sdcard", "/storage/emulated/0")
-        val currentPackageDir =
-                resolveCurrentPackagesDir(
-                        context,
-                        deviceName,
-                        gameId,
-                        beatSaberInfo.optString("versionName"),
-                        beatSaberInfo.optLong("versionCode")
-                )
-        debug(
-                "Collecting Beat Saber mods for $gameId with version=${beatSaberInfo.optString("versionName")}/${beatSaberInfo.optLong("versionCode")} " +
-                        "resolvedPackageDir=${currentPackageDir ?: "none"} device=${deviceName ?: "none"}"
-        )
-        val directories = JSONArray()
-        val modNames = linkedSetOf<String>()
-        var source = "none"
-
-        if (!deviceName.isNullOrBlank()) {
-            if (!currentPackageDir.isNullOrBlank()) {
-                val result =
-                        runCatching {
-                                    AdbManager.shellArgs(
-                                            context,
-                                            deviceName,
-                                            listOf(
-                                                    "find",
-                                                    currentPackageDir,
-                                                    "-mindepth",
-                                                    "1",
-                                                    "-maxdepth",
-                                                    "1",
-                                                    "-type",
-                                                    "d"
-                                            ),
-                                            DIAGNOSTIC_SHELL_TIMEOUT_MS
-                                    )
-                                }
-                                .getOrNull()
-                debugCommandResult("mods-packages-find", "find $currentPackageDir -mindepth 1 -maxdepth 1 -type d", result)
-                val lines =
-                        result?.stdout
-                                ?.lineSequence()
-                                ?.map { it.trim() }
-                                ?.filter { it.isNotEmpty() }
-                                ?.toList()
-                                .orEmpty()
-                if (lines.isNotEmpty()) {
-                    directories.put(currentPackageDir)
-                    source = "packages-current-version"
-                    debug("Found ${lines.size} mod package directories in $currentPackageDir.")
-                    lines.forEach { line ->
-                        modNames.add(File(line).name)
-                    }
-                } else {
-                    debug("No mod package directories found in $currentPackageDir.")
-                }
-            }
-
-            if (modNames.isEmpty()) {
-                storageRoots
-                        .map { "$it/ModData/$gameId/Mods" }
-                        .forEach { dir ->
-                            val result =
-                                    runCatching {
-                                                AdbManager.shellArgs(
-                                                        context,
-                                                        deviceName,
-                                                        listOf(
-                                                                "find",
-                                                                dir,
-                                                                "-mindepth",
-                                                                "1",
-                                                                "-maxdepth",
-                                                                "1",
-                                                                "-type",
-                                                                "d"
-                                                        ),
-                                                        DIAGNOSTIC_SHELL_TIMEOUT_MS
-                                                )
-                                            }
-                                            .getOrNull()
-                            debugCommandResult("mods-fallback-find", "find $dir -mindepth 1 -maxdepth 1 -type d", result)
-                            val lines =
-                                    result?.stdout
-                                            ?.lineSequence()
-                                            ?.map { it.trim() }
-                                            ?.filter { it.isNotEmpty() }
-                                            ?.toList()
-                                            .orEmpty()
-                            if (lines.isNotEmpty()) {
-                                directories.put(dir)
-                                source = "mods-directory-fallback"
-                                debug("Found ${lines.size} fallback mod directories in $dir.")
-                                lines.forEach { line -> modNames.add(File(line).name) }
-                            } else {
-                                debug("No fallback mod directories found in $dir.")
-                            }
-                        }
-            }
-        }
-
-        debug("Mod collection finished: source=$source count=${modNames.size} sample=${modNames.take(10)}")
-
-        return JSONObject()
-                .put("source", source)
-                .put("directories", directories)
-                .put("count", modNames.size)
-                .put("items", JSONArray(modNames.toList()))
+        val dir = resolveCurrentPackagesDir(context, deviceName, gameId,
+                beatSaberInfo.optString("versionName"), beatSaberInfo.optLong("versionCode"))
+        // Shared Mods folders are persistent settings, even after installing the stock game.
+        val names = if (deviceName.isNullOrBlank() || dir==null) null else runCatching {
+            val result = AdbManager.shellArgs(context, deviceName,
+                listOf("find",dir,"-mindepth","1","-maxdepth","1","-type","d"), DIAGNOSTIC_SHELL_TIMEOUT_MS)
+            check(result.exitCode==0)
+            result.stdout.lineSequence().filter { it.startsWith("$dir/") }
+                .map { File(it).name }.distinct().sorted().toList()
+        }.getOrNull()
+        return JSONObject().put("source",if (names==null) "none" else "packages-current-version")
+                .put("available",names!=null)
+                .put("directories",JSONArray(listOfNotNull(dir)))
+                .put("count",names?.size ?: 0)
+                .put("items",JSONArray(names.orEmpty()))
     }
 
     private fun collectLogStats(lines: List<String>): JSONObject {
@@ -395,49 +302,51 @@ object DiagnosticsCollector {
         return collectBeatSaberLogcat(context, deviceName, gameId)
     }
 
+    internal fun newestBeatSaberLogPaths(listing: String, root: String): List<String> =
+        listing.lineSequence().mapNotNull { line ->
+            val modifiedAt = line.substringBefore(' ').toLongOrNull() ?: return@mapNotNull null
+            val path = line.substringAfter(' ', "")
+            val parent = path.substringBeforeLast('/')
+            if ((parent != "$root/logs" && parent != "$root/logs2") ||
+                !path.endsWith(".log", ignoreCase = true)
+            ) return@mapNotNull null
+            modifiedAt to path
+        }.sortedByDescending { it.first }
+            .map { it.second }
+            .distinct()
+            .take(MAX_BEAT_SABER_LOG_FILES)
+            .toList()
+
     private fun collectBeatSaberFileLogs(
             context: Context,
             deviceName: String,
             gameId: String
     ): JSONObject {
-        val candidateDirs =
-                listOf(
-                        "/sdcard/ModData/$gameId/logs",
-                        "/sdcard/ModData/$gameId/logs2",
-                        "/storage/emulated/0/ModData/$gameId/logs",
-                        "/storage/emulated/0/ModData/$gameId/logs2"
+        val root = "/sdcard/ModData/$gameId"
+        val candidateDirs = listOf("$root/logs", "$root/logs2")
+        val logFiles = if (gameId.matches(Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+"))) {
+            val result = runCatching {
+                AdbManager.shellArgs(
+                    context,
+                    deviceName,
+                    listOf(
+                        "find", *candidateDirs.toTypedArray(), "-maxdepth", "1",
+                        "-type", "f", "-iname", "'*.log'", "-exec", "stat", "-c", "'%Y %n'", "{}", "+"
+                    ),
+                    DIAGNOSTIC_SHELL_TIMEOUT_MS
                 )
-        debug("Collecting Beat Saber logs for $gameId from directories=$candidateDirs")
-        val logFiles =
-                candidateDirs
-                        .flatMap { dir ->
-                            val result =
-                                    runCatching {
-                                                AdbManager.shellArgs(
-                                                        context,
-                                                        deviceName,
-                                                        listOf("ls", "-1", dir),
-                                                        DIAGNOSTIC_SHELL_TIMEOUT_MS
-                                                )
-                                            }
-                                            .getOrNull()
-                            debugCommandResult("logs-ls", "ls -1 $dir", result)
-                            result?.stdout
-                                    ?.lineSequence()
-                                    ?.map { it.trim() }
-                                    ?.filter { it.endsWith(".log", ignoreCase = true) }
-                                    ?.map { "$dir/$it" }
-                                    ?.toList()
-                                    .orEmpty()
-                        }
-                        .distinct()
-                        .take(MAX_BEAT_SABER_LOG_FILES)
+            }.getOrNull()
+            debugCommandResult("logs-find", "find logs and logs2", result)
+            newestBeatSaberLogPaths(result?.stdout.orEmpty(), root)
+        } else {
+            emptyList()
+        }
         debug("Selected Beat Saber log files: $logFiles")
 
         val filesJson = JSONArray()
         val lines = mutableListOf<String>()
 
-        logFiles.forEach { path ->
+        logFiles.asReversed().forEach { path ->
             val result =
                     runCatching {
                                 AdbManager.shellArgs(
@@ -447,7 +356,7 @@ object DiagnosticsCollector {
                                                 "tail",
                                                 "-n",
                                                 MAX_BEAT_SABER_LOG_LINES_PER_FILE.toString(),
-                                                path
+                                                "'${path.replace("'", "'\\''")}'"
                                         ),
                                         DIAGNOSTIC_SHELL_TIMEOUT_MS
                                 )
@@ -594,7 +503,7 @@ object DiagnosticsCollector {
             }
             debug("Package entries in $packagesRoot: ${entries.take(20)}")
 
-            val exactMatch = entries.firstOrNull { it == exactName }
+            val exactMatch = entries.firstOrNull { it == versionName } ?: entries.firstOrNull { it == exactName }
             if (exactMatch != null) {
                 debug("Using exact package folder match $exactMatch in $packagesRoot.")
                 return "$packagesRoot/$exactMatch"
@@ -738,7 +647,7 @@ object DiagnosticsCollector {
             return DiagnosticsDeviceSnapshot(connectedDevice = connectedDevice, allDevices = allDevices)
         }
 
-        val savedDebugPort = AppPrefs.getDebugPort(context).trim().toIntOrNull()
+        val savedDebugPort = parseAdbPort(AppPrefs.getDebugPort(context))
         val initialPort = savedDebugPort ?: runCatching { AdbManager.detectDebugPort(context) }.getOrDefault(0)
         if (initialPort <= 0) {
             AppLog.warn("Diagnostics", "No authorized ADB device and no wireless debug port available for reconnect.")
@@ -788,9 +697,7 @@ object DiagnosticsCollector {
         )
     }
 
-    private fun isSuccessfulConnect(command: AdbCommandResult): Boolean {
-        return command.exitCode == 0 && command.stdout.contains("connected", ignoreCase = true)
-    }
+    private fun isSuccessfulConnect(command: AdbCommandResult): Boolean = command.connected()
 
     private data class DiagnosticsDeviceSnapshot(
             val connectedDevice: AdbDevice? = null,

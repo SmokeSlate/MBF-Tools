@@ -3,6 +3,7 @@ package org.sm0ke.mbftools
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
@@ -70,7 +71,7 @@ object AppUpdater {
 
         val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val apkFile = File(updateDir, safeFileName(asset.name))
-        val partialFile = File(updateDir, "${apkFile.name}.download")
+        val partialFile = File(updateDir, "${apkFile.name}.download.apk")
         if (apkFile.exists()) {
             apkFile.delete()
         }
@@ -79,33 +80,37 @@ object AppUpdater {
         }
 
         val connection = openConnection(asset.downloadUrl, "application/octet-stream")
-        val downloadedFile =
-                try {
-                    if (connection.responseCode !in 200..299) {
-                        throw IllegalStateException(readError(connection))
-                    }
-                    connection.inputStream.use { input ->
-                        partialFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    if (!partialFile.renameTo(apkFile)) {
-                        partialFile.copyTo(apkFile, overwrite = true)
-                    }
-                    apkFile
-                } finally {
-                    connection.disconnect()
-                    if (partialFile.exists()) {
-                        partialFile.delete()
-                    }
-                }
+        try {
+            if (connection.responseCode !in 200..299) {
+                throw IllegalStateException(readError(connection))
+            }
+            val downloadedBytes = connection.inputStream.use { input ->
+                partialFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            check(downloadedBytes > 0L) { "The downloaded update APK was empty." }
+            check(asset.sizeBytes <= 0L || downloadedBytes == asset.sizeBytes) {
+                "The update APK is incomplete. Expected ${asset.sizeBytes} bytes, received $downloadedBytes."
+            }
 
-        if (downloadedFile.length() <= 0L) {
-            downloadedFile.delete()
-            throw IllegalStateException("The downloaded update APK was empty.")
+            val archive = if (Build.VERSION.SDK_INT >= 33) {
+                context.packageManager.getPackageArchiveInfo(
+                        partialFile.absolutePath,
+                        PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(partialFile.absolutePath, 0)
+            }
+            checkNotNull(archive) { "The downloaded update is not a valid Android APK." }
+            check(archive.packageName == context.packageName) {
+                "The downloaded update is for a different app."
+            }
+            check(partialFile.renameTo(apkFile)) { "Could not save the downloaded update APK." }
+            return apkFile
+        } finally {
+            connection.disconnect()
+            partialFile.delete()
         }
-
-        return downloadedFile
     }
 
     fun createInstallIntent(context: Context, apkFile: File): Intent {

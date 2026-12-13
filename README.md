@@ -14,10 +14,12 @@ Single-app Quest setup, support, and MBF integration for [mbf-launcher](https://
 
 - **Guided on-headset setup** — step-by-step wizard for Android dev mode, Wireless Debugging, and ADB pairing. Real-time status checks at each step.
 - **Wireless ADB pairing** — enter the 6-digit code from Wireless Debugging; the app detects pairing and debug ports automatically.
-- **Integrated MBF** — starts the upstream MBF native bridge locally and opens the live MBF web app in a built-in browser.
-- **Live support hub** — live FAQ and fix form from the wiki, available without leaving the app.
-- **Performance controls** — adjust CPU, GPU, and refresh rate over ADB with presets (Battery / Balanced / Max).
-- **Debug log sharing** — one-tap export sends a diagnostic payload to support with a share code.
+- **Mod Beat Saber** targets 1.40.8_7379, checks the available downgrade path and saves copies of five shared files before replacement. Back up your data first. Android app-private data is outside the backup. After verification, setup opens Manage Game.
+- **Manage Game** lists installed mods, a checked 1.40.8 mod catalog, BeatSaver maps and playlists, and Quest sabers, notes and walls from [BeatMods](https://beatmods.com/assets?type=saber_whacker%2Cwall_box%2Cnote_cyoob). Downloading a playlist also downloads its missing songs. Importing a local playlist copies only the playlist file.
+- **Support and Debug** checks logs locally. You can review the report, share a code in Discord or chat, and approve individual steps from staff.
+- **Advanced** includes the local ADB shell, manual MBF and additional settings.
+
+See [setup, game management and support](docs/quest-one-click.md).
 
 ---
 
@@ -31,6 +33,14 @@ Single-app Quest setup, support, and MBF integration for [mbf-launcher](https://
 ---
 
 ## Build locally
+
+The default build excludes experimental [Literal Fix](https://github.com/SmokeSlate/BSlitFix).
+For a test build, pass `-PliteralFixDir=../BSlitFix` to Gradle. That directory must contain
+`LiteralFix-0.1.0.qmod`. Setup installs it with the recommended mods in that build.
+
+Stage the [verified MBF agent](web/README.md) for offline inclusion in the APK with
+`./scripts/stage-quest-agent.ps1 -AgentPath PATH_TO_BUILT_AGENT`. Without that asset, native setup
+requires the exact pinned binary from the MBF site. An older deployed agent fails verification.
 
 **Debug (install to connected device):**
 ```powershell
@@ -59,7 +69,7 @@ builds only require `.\build-release.ps1` after that setup is complete.
 | ADB bridge | Upstream MBF native binary |
 | WebView target | Live MBF web app (external) |
 
-Key classes: `LauncherActivity`, `HomeActivity`, `GuideActivity`, `MainActivity` (ADB/debug screen), `BrowserActivity`, `AdbManager`, `SetupState`, `DiagnosticsCollector`.
+The guided flow starts in `GuideActivity`. `QuestActivity` handles game management, support and advanced settings. `QuestAgent` runs setup over ADB. `BrowserActivity` hosts manual MBF and `SupportChatActivity` hosts player chat. The [staff workspace](staff/README.md) runs separately.
 
 ---
 

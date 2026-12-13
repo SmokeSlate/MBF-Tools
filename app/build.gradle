@@ -3,7 +3,27 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// A local checkout of the experimental mod must not change a release implicitly.
+def literalFixDir = providers.gradleProperty("literalFixDir").orNull
+def hasLiteralFix = literalFixDir != null
+def literalFix = hasLiteralFix ? new File(rootProject.file(literalFixDir), "LiteralFix-0.1.0.qmod") : null
+if (hasLiteralFix && !literalFix.isFile()) {
+    throw new GradleException("Missing Literal Fix archive at $literalFix")
+}
+if (hasLiteralFix) {
+    def bundledMods = tasks.register('bundleRecommendedMods', Sync) {
+        from(literalFix)
+        into(layout.buildDirectory.dir('generated/recommendedMods'))
+    }
+    tasks.named('preBuild').configure { dependsOn(bundledMods) }
+}
+
 android {
+    buildFeatures { buildConfig true }
+    if (hasLiteralFix) {
+        sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/recommendedMods'))
+    }
+    testOptions.unitTests.all { systemProperty 'literalFixArchive', literalFix?.absolutePath ?: '' }
     namespace 'org.sm0ke.mbftools'
     compileSdk 34
 
@@ -11,9 +31,13 @@ android {
         applicationId 'org.sm0ke.mbftools'
         minSdk 21
         targetSdk 34
-        versionCode 46
-        versionName '3.6.3'
+        buildConfigField "boolean", "HAS_LITERAL_FIX", hasLiteralFix.toString()
+        versionCode 48
+        versionName '3.7.0'
     }
+
+    // Optional local copy of the independently built, SHA-256 pinned agent.
+    sourceSets.main.assets.srcDir('local-agent')
 
     buildTypes {
         release {
@@ -36,5 +60,6 @@ dependencies {
     implementation 'androidx.activity:activity-ktx:1.9.2'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.6'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     testImplementation 'org.jetbrains.kotlin:kotlin-test:1.9.25'
 }

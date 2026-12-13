@@ -1,13 +1,15 @@
 package org.sm0ke.mbftools
 
+import android.Manifest
 import android.content.Context
 import android.content.Context.CONNECTIVITY_SERVICE
 import android.content.Context.NSD_SERVICE
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
-import android.provider.Settings
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -15,6 +17,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 data class AdbCommandResult(val exitCode: Int, val stdout: String, val stderr: String) {
+    fun connected(): Boolean = exitCode == 0 && stdout.lineSequence().any { line ->
+        val message = line.trim()
+        message.startsWith("connected to ", ignoreCase = true) ||
+            message.startsWith("already connected to ", ignoreCase = true)
+    }
+
     fun bestMessage(fallback: String): String {
         val preferred = stdout.trim().ifEmpty { stderr.trim() }
         return preferred.ifEmpty { fallback }
@@ -23,9 +31,11 @@ data class AdbCommandResult(val exitCode: Int, val stdout: String, val stderr: S
 
 data class AdbDevice(val name: String, val authorized: Boolean)
 
+internal fun parseAdbPort(value: CharSequence): Int? =
+    value.toString().trim().toIntOrNull()?.takeIf { it in 1..65535 }
+
 object AdbManager {
     private const val ADB_PORT = 5037
-    private const val ADB_WIFI_KEY = "adb_wifi_enabled"
     private const val PAIRING_SERVICE_TYPE = "_adb-tls-pairing._tcp."
     private const val PAIRING_DISCOVERY_TIMEOUT_MS = 3_500L
     private const val DEBUG_PORT_ATTEMPTS = 8
@@ -56,16 +66,9 @@ object AdbManager {
         Thread.sleep(500)
     }
 
-    fun hasRequiredSettingsPermission(context: Context): Boolean {
-        return try {
-            val resolver = context.contentResolver
-            val current = Settings.Global.getInt(resolver, ADB_WIFI_KEY, 0)
-            Settings.Global.putInt(resolver, ADB_WIFI_KEY, current)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
+    fun hasRequiredSettingsPermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_SECURE_SETTINGS) ==
+            PackageManager.PERMISSION_GRANTED
 
     fun getAuthorizedDevices(context: Context): List<AdbDevice> {
         return getDevices(context).filter { it.authorized }
@@ -118,13 +121,15 @@ object AdbManager {
             context: Context,
             deviceName: String?,
             command: List<String>,
-            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS
+            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS,
+            onLine: ((String) -> Unit)? = null
     ): AdbCommandResult {
         return runShellCommand(
                 context = context,
                 deviceName = deviceName,
                 command = command,
-                timeoutMs = timeoutMs
+                timeoutMs = timeoutMs,
+                onLine = onLine
         )
     }
 
@@ -250,6 +255,10 @@ object AdbManager {
         if (deviceName == null) {
             return
         }
+        if (hasRequiredSettingsPermission(context) &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_LOGS) ==
+                PackageManager.PERMISSION_GRANTED
+        ) return
 
         val packageName = context.packageName
         runShellCommand(
@@ -265,11 +274,18 @@ object AdbManager {
         )
     }
 
+    internal fun pull(context: Context, device: String, source: String, file: File) =
+            runAdbCommand(context, listOf("-s", device, "pull", source, file.absolutePath), 120_000L)
+
+    internal fun push(context: Context, device: String, file: File, destination: String) =
+            runAdbCommand(context, listOf("-s", device, "push", file.absolutePath, destination), 120_000L)
+
     private fun runShellCommand(
             context: Context,
             deviceName: String?,
             command: List<String>,
-            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS
+            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS,
+            onLine: ((String) -> Unit)? = null
     ): AdbCommandResult {
         val args = mutableListOf<String>()
         if (!deviceName.isNullOrBlank()) {
@@ -278,20 +294,28 @@ object AdbManager {
         }
         args.add("shell")
         args.addAll(command)
-        return runAdbCommand(context, args, timeoutMs)
+        return runAdbCommand(context, args, timeoutMs, onLine)
     }
 
     private fun runAdbCommand(
             context: Context,
             args: List<String>,
-            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS
+            timeoutMs: Long = ADB_COMMAND_TIMEOUT_MS,
+            onLine: ((String) -> Unit)? = null
     ): AdbCommandResult {
         ensureServer(context)
         val command = mutableListOf(adbPath(context), "-P", ADB_PORT.toString())
         command.addAll(args)
         val process = ProcessBuilder(command).start()
         val stdoutFuture = streamReaderPool.submit<String> {
-            process.inputStream.bufferedReader().use { it.readText() }
+            process.inputStream.bufferedReader().use { reader ->
+                if (onLine == null) reader.readText() else buildString {
+                    reader.forEachLine { line ->
+                        appendLine(line)
+                        onLine(line)
+                    }
+                }
+            }
         }
         val stderrFuture = streamReaderPool.submit<String> {
             process.errorStream.bufferedReader().use { it.readText() }

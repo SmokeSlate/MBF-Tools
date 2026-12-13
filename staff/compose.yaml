@@ -1,0 +1,30 @@
+services:
+  staff:
+    image: denoland/deno:alpine-2.5.6@sha256:b9c7668c78fe393893f00b0fc8ba3d0f2e1bbb8f891a79a963b3b713ab110767
+    user: "1000:1000"
+    working_dir: /srv
+    environment:
+      DENO_DIR: /tmp/cache
+      DENO_NO_UPDATE_CHECK: "1"
+    command: ["run", "--unstable-kv", "--allow-net=0.0.0.0:8080,bsm-api.sm0ke.org:443,chat.mbf.tools:443", "--allow-read=/srv/public,/data,/run/secrets/discord-plan", "--allow-write=/data", "/srv/main.mjs"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    tmpfs: [/tmp]
+    volumes:
+      - ./main.mjs:/srv/main.mjs:ro
+      - ./service.mjs:/srv/service.mjs:ro
+      - ./discord-plan.key:/run/secrets/discord-plan:ro
+      - ./public:/srv/public:ro
+      - ./state:/data
+    ports: ["127.0.0.1:8792:8080"]
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.0
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./tunnel.yml:/etc/cloudflared/config.yml:ro
+      - ./tunnel.json:/etc/cloudflared/credentials.json:ro
+    depends_on: [staff]

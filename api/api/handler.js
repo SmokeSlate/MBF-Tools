@@ -8,6 +8,8 @@ const OPENROUTER_API = 'https://openrouter.ai/api/v1/chat/completions';
 const DIAG_MODEL = 'openrouter/free';
 const DIAG_MAX_TOKENS = 1200;
 const DIAG_MAX_ITERATIONS = 4;
+const SUPPORT_TTL = 600;
+const SUPPORT_LIVE_MS = 30000;
 
 export default {
   async fetch(request, env) {
@@ -42,6 +44,13 @@ export default {
     }
 
     const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (path === '/plan' || path.startsWith('/plan/')) return readPlan(request, env, path);
+    if (path === '/admin/plan') return createPlan(request, env, url);
+
+    if (path === '/support' || path.startsWith('/support/')) {
+      return handleSupportDo_(request, env, path);
+    }
 
     if (path === '/admin' || path === '/admin/login' || path === '/admin/delete' || path === '/admin/bulk-delete' || path === '/admin/logout') {
       return handleAdmin(request, env, url, path);
@@ -251,7 +260,7 @@ async function handleUpload(request, env, url, corsHeaders) {
     try { payload = await request.json(); } catch {
       return jsonResponse({ ok: false, error: 'Request body was not valid JSON.' }, 400, corsHeaders);
     }
-    if (!payload || typeof payload !== 'object') {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
       return jsonResponse({ ok: false, error: 'Payload must be a JSON object.' }, 400, corsHeaders);
     }
 
@@ -515,6 +524,18 @@ async function handleFollowup(request, env, code, corsHeaders) {
     return jsonResponse({ ok: false, error: 'Missing log code.' }, 400, corsHeaders);
   }
 
+  let body;
+  try { body = await request.json(); } catch {
+    return jsonResponse({ ok: false, error: 'Invalid JSON body.' }, 400, corsHeaders);
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return jsonResponse({ ok: false, error: 'Payload must be a JSON object.' }, 400, corsHeaders);
+  }
+  const question = typeof body.question === 'string' ? body.question.trim() : '';
+  if (!question) {
+    return jsonResponse({ ok: false, error: 'question is required.' }, 400, corsHeaders);
+  }
+
   const ip = request.headers.get('CF-Connecting-IP')
     || request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim()
     || 'unknown';
@@ -543,16 +564,6 @@ async function handleFollowup(request, env, code, corsHeaders) {
   const raw = await env.LOGS.get(`log:${code}`);
   if (!raw) {
     return jsonResponse({ ok: false, error: `No log found for code ${code}.` }, 404, corsHeaders);
-  }
-
-  let body;
-  try { body = await request.json(); } catch {
-    return jsonResponse({ ok: false, error: 'Invalid JSON body.' }, 400, corsHeaders);
-  }
-
-  const question = String(body.question || '').trim();
-  if (!question) {
-    return jsonResponse({ ok: false, error: 'question is required.' }, 400, corsHeaders);
   }
 
   // Accept up to last 10 prior messages for context (5 exchanges)
@@ -1016,6 +1027,45 @@ function renderAdminPage_(rows) {
       </form>
     </div>
 
+    <details style="margin:16px 0">
+      <summary>Suggest steps in support chat</summary>
+      <p class="muted">Add up to eight steps. The player reviews each action on their headset.</p>
+      <select id="plan-action">${Object.entries(PLAN_ACTIONS).map(([key, label]) => '<option value="' + key + '">' + label + '</option>').join('')}</select>
+      <input id="plan-mod" placeholder="Mod ID for mod actions" maxlength="64">
+      <button class="btn" id="plan-add">Add step</button>
+      <ol id="plan-steps"></ol>
+      <button class="btn" id="plan-create">Create chat link</button>
+      <button class="btn" id="plan-reset">Clear</button>
+      <input id="plan-link" readonly style="width:100%" aria-label="Link to paste in chat">
+      <script>
+      (() => {
+        const el = id => document.getElementById('plan-' + id), steps = [];
+        function changed() { el('link').value = ''; el('create').disabled = !steps.length; el('add').disabled = steps.length >= 8; }
+        el('add').onclick = () => {
+          const sel = el('action'), action = sel.value, step = {action};
+          if (action.startsWith('mod-')) {
+            step.id = el('mod').value.trim();
+            if (!/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(step.id)) { el('link').value = 'Enter a valid mod ID.'; return; }
+          }
+          steps.push(step);
+          const li = document.createElement('li');
+          li.textContent = sel.selectedOptions[0].textContent + ' ' + (step.id || '');
+          el('steps').append(li); changed();
+        };
+        el('reset').onclick = () => { steps.length = 0; el('steps').replaceChildren(); changed(); };
+        el('create').onclick = async () => {
+          const body = JSON.stringify({steps});
+          try {
+            const r = await fetch('/admin/plan', {method:'POST',headers:{'Content-Type':'application/json'},body});
+            if (!r.ok) throw Error();
+            const result = await r.json();
+            if (body === JSON.stringify({steps})) { el('link').value = result.url; el('link').select(); }
+          } catch { el('link').value = 'Could not create this link. Check your session and steps.'; }
+        };
+        changed();
+      })();
+      </script>
+    </details>
     <!-- Stats bar -->
     <div class="grid4" style="margin-bottom:6px;">
       <div class="stat-box"><div class="stat-label">Total logs</div><div class="stat-value" id="stat-total">${escapeHtml_(String(rows.length))}</div></div>
@@ -1498,4 +1548,175 @@ function renderErrorPage_(message) {
   </head><body><script>${ANIM_BG_SCRIPT}</script><div class="center"><div class="container" style="max-width:520px;width:100%;">
     <h1 style="margin-bottom:10px;">MBF Tools Debug Viewer</h1><p style="margin:0;color:#cde;">${message}</p>
   </div></div></body></html>`;
+}
+
+// A support link is a capability, separate from the owner's secret. All data expires with it.
+const supportToken_ = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+const supportJson_ = (value, status = 200) => new Response(JSON.stringify(value), {
+  status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' },
+});
+async function supportBody_(request) {
+  if (Number(request.headers.get('Content-Length') || 0) > 120000) return null;
+  try {
+    const text = await request.text();
+    return text.length <= 120000 ? JSON.parse(text) : null;
+  } catch { return null; }
+}
+async function handleSupportDo_(request, env, path) {
+  const parts = path.split('/').filter(Boolean);
+  const creating = parts[1] === 'api' && parts[2] === 'create' && request.method === 'POST';
+  let guest = parts[1];
+  if (creating) {
+    const body = await supportBody_(request);
+    if (!supportToken_(body?.owner) || !supportToken_(body?.guest) || body.owner === body.guest) {
+      return supportJson_({ error: 'Invalid tokens' }, 400);
+    }
+    guest = body.guest;
+    const name = await sha256hex(guest);
+    if (!env.SUPPORT_SESSIONS) return supportJson_({ error: 'Support service unavailable' }, 503);
+    return env.SUPPORT_SESSIONS.get(env.SUPPORT_SESSIONS.idFromName(name)).fetch(
+      new Request(request.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    );
+  }
+  if (!supportToken_(guest)) return supportJson_({ error: 'Invalid link' }, 404);
+  if (parts.length === 2 && request.method === 'GET') return supportHtml_(guest);
+  if (!env.SUPPORT_SESSIONS) return supportJson_({ error: 'Support service unavailable' }, 503);
+  const name = await sha256hex(guest);
+  return env.SUPPORT_SESSIONS.get(env.SUPPORT_SESSIONS.idFromName(name)).fetch(request);
+}
+
+export class SupportSession {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.queue = Promise.resolve();
+  }
+
+  fetch(request) {
+    // Serialize reads, writes, and command consumption within one session object.
+    // Start consuming the body before a queued request can outlive its stream.
+    const body = request.method === 'POST' ? supportBody_(request) : Promise.resolve(null);
+    const result = this.queue.then(async () => this.handle(request, await body));
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
+  async alarm() { await this.ctx.storage.deleteAll(); }
+
+  async handle(request, body) {
+    const parts = new URL(request.url).pathname.split('/').filter(Boolean);
+    const action = parts[2];
+    const now = Date.now();
+    const storage = this.ctx.storage;
+    let session = await storage.get('session');
+    if (parts[1] === 'api' && action === 'create' && request.method === 'POST') {
+      if (!supportToken_(body?.owner) || !supportToken_(body?.guest) || body.owner === body.guest) return supportJson_({ error: 'Invalid tokens' }, 400);
+      if (session && session.expiresAt > now) return supportJson_({ error: 'Already exists' }, 409);
+      await storage.deleteAll();
+      session = { ownerHash: await sha256hex(body.owner), expiresAt: now + SUPPORT_TTL * 1000,
+        lastSeen: now, control: false };
+      await storage.put('session', session);
+      await storage.setAlarm(session.expiresAt);
+      return supportJson_({ url: `${PUBLIC_BASE_URL}/support/${body.guest}`, expiresAt: session.expiresAt });
+    }
+    if (!session) return supportJson_({ error: 'Session ended' }, 410);
+    const authorization = request.headers.get('Authorization') || '';
+    const owner = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    const isOwner = supportToken_(owner) && await sha256hex(owner) === session.ownerHash;
+    if (action === 'revoke' && request.method === 'POST' && isOwner) {
+      await storage.deleteAll();
+      return supportJson_({ ended: true });
+    }
+    if (session.expiresAt <= now || now - session.lastSeen >= SUPPORT_LIVE_MS) {
+      await storage.deleteAll();
+      return supportJson_({ error: 'Session ended' }, 410);
+    }
+    if (action === 'state' && request.method === 'GET') {
+      return supportJson_({ expiresAt: session.expiresAt, live: true, control: session.control,
+        frame: await storage.get('frame') || null, messages: await storage.get('messages') || [] });
+    }
+    if (action === 'host' && request.method === 'POST') {
+      if (!isOwner) return supportJson_({ error: 'Forbidden' }, 403);
+      if (typeof body?.control !== 'boolean') return supportJson_({ error: 'Invalid state' }, 400);
+      session.lastSeen = now;
+      session.control = body.control;
+      await storage.put('session', session);
+      const command = await storage.get('command');
+      if (command) await storage.delete('command');
+      return supportJson_({ command: session.control ? command || null : null, expiresAt: session.expiresAt });
+    }
+    if (action === 'frame' && request.method === 'POST') {
+      if (!isOwner) return supportJson_({ error: 'Forbidden' }, 403);
+      if (typeof body?.image !== 'string' || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(body.image) || body.image.length > 110000) return supportJson_({ error: 'Invalid frame' }, 400);
+      await storage.put('frame', body.image);
+      return supportJson_({ ok: true });
+    }
+    if (action === 'message' && request.method === 'POST') {
+      if (!['chat', 'mark'].includes(body?.type) || typeof body?.text !== 'string' || body.text.length > 500 ||
+        (body.type === 'mark' && (typeof body.x !== 'number' || typeof body.y !== 'number' || body.x < 0 || body.x > 1 || body.y < 0 || body.y > 1))) return supportJson_({ error: 'Invalid message' }, 400);
+      const messages = await storage.get('messages') || [];
+      messages.push({ type: body.type, text: body.text, x: body.x, y: body.y, from: isOwner ? 'host' : 'support', time: now });
+      await storage.put('messages', messages.slice(-30));
+      return supportJson_({ ok: true });
+    }
+    if (action === 'command' && request.method === 'POST') {
+      if (isOwner || !session.control) return supportJson_({ error: 'Control unavailable' }, 403);
+      if (!['openGuide', 'openHome'].includes(body?.action)) return supportJson_({ error: 'Unsupported action' }, 400);
+      if (await storage.get('command')) return supportJson_({ error: 'Command pending' }, 409);
+      await storage.put('command', { action: body.action, id: crypto.randomUUID() });
+      return supportJson_({ ok: true });
+    }
+    return supportJson_({ error: 'Not found' }, 404);
+  }
+}
+
+function supportHtml_(guest) {
+  return new Response(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>MBF support</title><style>body{background:#002040;color:white;font:16px Roboto,Arial;margin:24px}main{max-width:1000px;margin:auto}button,input{font:inherit;padding:10px;margin:5px;background:#333;color:white;border:0}#screen{position:relative;display:inline-block;max-width:100%}#frame{max-width:100%;min-width:320px;background:#111}#marks{position:absolute;inset:0;pointer-events:none}.mark{position:absolute;border:3px solid yellow;border-radius:50%;width:38px;height:38px;transform:translate(-50%,-50%)}#chat{white-space:pre-wrap;max-height:220px;overflow:auto;background:#111;padding:12px}</style></head><body><main><h1>MBF remote support</h1><p id="status">Connecting...</p><p>View and chat are available while the host keeps this session open. The host must enable control separately.</p><div id="screen"><img id="frame" alt="Host app view"><div id="marks"></div></div><p><button id="mark">Highlight a point</button><button id="guide" disabled>Open setup guide</button><button id="home" disabled>Open Home</button></p><div id="chat"></div><input id="input" maxlength="500" aria-label="Chat message"><button id="send">Send</button></main><script>const token=${JSON.stringify(guest)},base='/support/'+token;let marking=false;const post=async(path,data)=>{let r=await fetch(base+'/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error((await r.json()).error)};async function poll(){try{let r=await fetch(base+'/state',{cache:'no-store'});let d=await r.json();if(!r.ok)throw Error(d.error);document.querySelector('#status').textContent='Host online. Expires '+new Date(d.expiresAt).toLocaleTimeString();document.querySelector('#guide').disabled=!d.control;document.querySelector('#home').disabled=!d.control;document.querySelector('#frame').src=d.frame||'';document.querySelector('#chat').textContent=d.messages.filter(m=>m.type==='chat').map(m=>m.from+': '+m.text).join('\\n');let marks=document.querySelector('#marks');marks.replaceChildren();d.messages.filter(m=>m.type==='mark').slice(-8).forEach(m=>{let el=document.createElement('i');el.className='mark';el.style.left=(m.x*100)+'%';el.style.top=(m.y*100)+'%';marks.append(el)})}catch(e){document.querySelector('#status').textContent=e.message;document.querySelector('#guide').disabled=true;document.querySelector('#home').disabled=true}}document.querySelector('#send').onclick=async()=>{let i=document.querySelector('#input');if(i.value.trim()){await post('message',{type:'chat',text:i.value.trim()});i.value='';poll()}};document.querySelector('#mark').onclick=()=>{marking=true};document.querySelector('#screen').onclick=async e=>{if(!marking)return;marking=false;let r=e.currentTarget.getBoundingClientRect();await post('message',{type:'mark',text:'Look here',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height});poll()};document.querySelector('#guide').onclick=()=>post('command',{action:'openGuide'});document.querySelector('#home').onclick=()=>post('command',{action:'openHome'});poll();setInterval(poll,2500)</script></body></html>`, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'" } });
+}
+
+const PLAN_ACTIONS = {
+  log: 'Request diagnostic', launch: 'Open Beat Saber',
+  screenshot: 'Request screenshot', video: 'Record a short video',
+  'mod-add': 'Add catalog mod', 'mod-enable': 'Enable mod',
+  'mod-disable': 'Disable mod', 'mod-remove': 'Remove mod',
+};
+
+const planHeaders = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+
+function validStep(step) {
+  if (!step || typeof step.action !== 'string' || !Object.hasOwn(PLAN_ACTIONS, step.action)) return false;
+  if (!step.action.startsWith('mod-')) return Object.keys(step).length === 1;
+  return Object.keys(step).length === 2 && typeof step.id === 'string'
+    && /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}$/.test(step.id);
+}
+
+async function createPlan(request, env, url) {
+  if (request.method !== 'POST') return new Response(null, { status: 405 });
+  if (request.headers.get('origin') !== url.origin || !await isAdminAuthed_(request, env)) {
+    return new Response(null, { status: 403 });
+  }
+  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return new Response(null, { status: 415 });
+  const body = await request.json().catch(() => null);
+  const steps = body?.steps;
+  if (!Array.isArray(steps) || !steps.length || steps.length > 8 || !steps.every(validStep)) {
+    return new Response(null, { status: 400 });
+  }
+  const token = crypto.randomUUID().replaceAll('-', '');
+  const plan = { steps, expiresAt: Date.now() + 1800000 };
+  await env.LOGS.put('plan:' + token, JSON.stringify(plan), { expirationTtl: 1800 });
+  return Response.json({url: PUBLIC_BASE_URL + '/plan/' + token, expiresAt: plan.expiresAt}, {headers: planHeaders});
+}
+
+async function readPlan(request, env, path) {
+  if (request.method !== 'GET') return new Response(null, { status: 405 });
+  const token = /^\/plan\/([0-9a-f]{32})$/.exec(path)?.[1];
+  const plan = token && await env.LOGS.get('plan:' + token, 'json');
+  if (!plan || plan.expiresAt <= Date.now()) return new Response('Plan missing or expired', { status: 404, headers: planHeaders });
+  if (request.headers.get('accept') === 'application/json') return Response.json(plan, {headers: planHeaders});
+  const rows = plan.steps.map(s => '<li>' + escapeHtml_(PLAN_ACTIONS[s.action] + (s.id ? ' • ' + s.id : '')) + '</li>').join('');
+  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>MBF Tools support</title>
+  <style>body{font:18px/1.6 system-ui;background:#081525;color:white;margin:8%}a{color:#78d7ff}</style>
+  <h1>Suggested steps</h1><ol>${rows}</ol><p>You choose which steps to run. Opening this link shares nothing.</p>
+  <a href="mbftools://plan/${token}">Review in MBF Tools</a>`, { headers: { ...planHeaders,
+    'Content-Type':'text/html; charset=utf-8', 'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" } });
 }

@@ -8,6 +8,7 @@ object AppPrefs {
     private const val KEY_DEBUG_PORT = "debug_port"
     private const val KEY_GAME_ID = "game_id"
     private const val KEY_SETUP_COMPLETE = "setup_complete"
+    private const val KEY_GAME_SETUP_PENDING = "game_setup_pending"
     private const val KEY_CURRENT_GUIDE_STEP = "current_guide_step"
     private const val KEY_RECOMMENDED_PACK_PROMPTED_VERSIONS = "recommended_pack_prompted_versions"
 
@@ -41,6 +42,13 @@ object AppPrefs {
 
     fun isSetupComplete(context: Context): Boolean {
         return prefs(context).getBoolean(KEY_SETUP_COMPLETE, false)
+    }
+
+    // Pairing completes the guide before the game installer has verified the install.
+    fun isGameSetupPending(context: Context) = prefs(context).getBoolean(KEY_GAME_SETUP_PENDING, false)
+
+    fun setGameSetupPending(context: Context, pending: Boolean) {
+        prefs(context).edit().putBoolean(KEY_GAME_SETUP_PENDING, pending).apply()
     }
 
     fun setSetupComplete(context: Context, value: Boolean) {

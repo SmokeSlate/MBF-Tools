@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="110dp" android:height="110dp" android:drawable="@drawable/mod_beatleader" android:gravity="center" android:left="0dp" android:right="220dp"/>
+    <item android:width="110dp" android:height="110dp" android:drawable="@drawable/mod_bettersongsearch" android:gravity="center" android:left="110dp" android:right="110dp"/>
+    <item android:width="110dp" android:height="110dp" android:drawable="@drawable/mod_graphicstweaks" android:gravity="center" android:left="220dp" android:right="0dp"/>
+</layer-list>

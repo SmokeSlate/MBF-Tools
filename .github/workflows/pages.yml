@@ -49,6 +49,10 @@ jobs:
           path: mbf-source
           submodules: recursive
 
+      - name: Apply WebView compatibility fix
+        working-directory: mbf-source
+        run: git apply ../web/mbf-frontend-webview.patch
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -64,6 +68,10 @@ jobs:
           ref: 8563ba7cdf6a237201030afbaaaa73615939220f
           path: agent-source
           persist-credentials: false
+
+      - name: Apply verified Quest fixes
+        working-directory: agent-source
+        run: git apply ../web/mbf-agent-fixes.patch
       - name: Set up exact upstream Rust version
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
         with:
@@ -100,14 +108,16 @@ jobs:
           cargo fetch --locked
       - name: Build and verify fixed agent from pinned source
         working-directory: agent-source
+        env:
+          SOURCE_DATE_EPOCH: '1792551600'
         run: |
           set -euo pipefail
           cargo build --manifest-path mbf-agent/Cargo.toml --target aarch64-linux-android --release --locked --offline
           sha256sum -c embedded.sha256
           cp target/aarch64-linux-android/release/mbf-agent ../mbf-source/mbf-site/public/mbf-agent
           cd ..
-          echo '6bc70a8870561211a0c51d86c28ae73d234a2c89e5c6abb1bc2241060a1d6882  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
-          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 14792440
+          echo 'feeaa7e7064226633a7166c84431286820db226b1b5f39be143dff9f2cccf383  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
+          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 14815560
           cp web/agent_manifest.ts mbf-source/mbf-site/src/agent_manifest.ts
           python3 - <<'PY'
           import hashlib, pathlib, re

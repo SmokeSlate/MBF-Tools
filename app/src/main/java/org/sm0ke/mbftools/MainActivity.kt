@@ -44,12 +44,56 @@ class MainActivity : ComponentActivity() {
     private lateinit var shareDebugLogsButton: Button
     private var deviceSettingButtons: List<Button> = emptyList()
 
-    @Volatile private var connectedDeviceName: String? = null
+    private var connectedDeviceName: String? = null
+    private var busy = false
+    private var refreshing = false
+    private var openedPairMenu = false
+    private var checkedConnection = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("pairMenu", openedPairMenu)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun checkPairMenu() {
+        if (hasWindowFocus() && checkedConnection && !busy && !openedPairMenu && connectedDeviceName == null &&
+            findViewById<android.view.View>(R.id.connectionPanel).visibility == android.view.View.VISIBLE &&
+            pairingCodeInput.text.isEmpty()) {
+            openedPairMenu = true
+            openWirelessDebugMenu()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) checkPairMenu()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         setContentView(R.layout.activity_main)
+        studioNav(R.id.chatAdvanced)
+        openedPairMenu = savedInstanceState?.getBoolean("pairMenu") == true
+        val sections = mapOf(
+            R.id.connectionTab to R.id.connectionPanel,
+            R.id.toolsTab to R.id.toolsPanel,
+            R.id.tuningTab to R.id.tuningPanel
+        )
+        fun selectTab(tab: Int) {
+            for ((button, panel) in sections) {
+                val active = button == tab
+                findViewById<android.view.View>(panel).visibility = if (active) android.view.View.VISIBLE else android.view.View.GONE
+                findViewById<Button>(button).apply {
+                    setBackgroundResource(if (active) R.drawable.studio_selected else 0)
+                    setTextColor(if (active) STATUS_OK_COLOR else 0xFFACB9CE.toInt())
+                }
+            }
+            findViewById<ScrollView>(R.id.advancedScroll).apply { requestFocus(); scrollTo(0,0) }
+            checkPairMenu()
+        }
+        sections.keys.forEach { tab -> findViewById<Button>(tab).setOnClickListener { selectTab(tab) } }
+        selectTab(if (intent.getBooleanExtra("tuning", false)) R.id.tuningTab else R.id.connectionTab)
 
         recommendationText = findViewById(R.id.txtRecommendation)
         mbfStatusValue = findViewById(R.id.valueMbfStatus)
@@ -90,14 +134,11 @@ class MainActivity : ComponentActivity() {
         }
 
         findViewById<Button>(R.id.btnOpenDeveloperSettings).setOnClickListener {
-            appendLog("Opening Developer Settings.")
-            if (!openDeveloperOptions()) {
-                toast(
-                        getString(
-                                R.string.toast_could_not_open,
-                                getString(R.string.target_developer_settings)
-                        )
-                )
+            openedPairMenu = openWirelessDebugMenu()
+        }
+        pairingCodeInput.setOnFocusChangeListener { _, focused ->
+            if (focused && hasWindowFocus() && !openedPairMenu && !busy && pairingCodeInput.text.isEmpty()) {
+                openedPairMenu = openWirelessDebugMenu()
             }
         }
 
@@ -118,6 +159,7 @@ class MainActivity : ComponentActivity() {
 
         setupDeviceSettingsMenu()
 
+        findViewById<Button>(R.id.btnLocalShell).setOnClickListener { startActivity(QuestActivity.shell(this)) }
         launchMbfButton.setOnClickListener { launchIntegratedMbf() }
         shareDebugLogsButton.setOnClickListener {
             DebugShareHelper.share(activity = this, sourceTag = "Advanced", onBusyChanged = ::setBusy)
@@ -129,6 +171,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        studioAvailability(busy = busy)
         refreshState()
         startPolling()
     }
@@ -154,13 +197,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshState() {
+        if (busy || refreshing) return
+        refreshing = true
         updateBasicStatus()
         runAsync {
             val device =
                     runCatching { AdbManager.getAuthorizedDevices(this).firstOrNull() }.getOrNull()
-            connectedDeviceName = device?.name
-
             runOnUiThread {
+                refreshing = false
+                if (isFinishing || isDestroyed || busy) return@runOnUiThread
+                connectedDeviceName = device?.name
+                checkedConnection = true
+                checkPairMenu()
                 if (device != null) {
                     updateStatusValue(
                             connectionStatusValue,
@@ -218,12 +266,18 @@ class MainActivity : ComponentActivity() {
 
     private fun pairDevice() {
         val pairingCode = pairingCodeInput.text.toString().trim()
-        if (pairingCode.length != 6) {
-            toast(getString(R.string.toast_invalid_pairing))
+        if (pairingCode.length != 6 || pairingCode.any { it !in '0'..'9' }) {
+            if (pairingCode.isEmpty()) openWirelessDebugMenu()
+            else toast(getString(R.string.toast_invalid_pairing))
             return
         }
 
-        val enteredPairingPort = pairingPortInput.text.toString().trim().toIntOrNull()
+        val enteredPairingPort = parseAdbPort(pairingPortInput.text)
+        if (pairingPortInput.text.isNotBlank() && enteredPairingPort == null) {
+            pairingPortInput.error = getString(R.string.error_pairing_port_range)
+            pairingPortInput.requestFocus()
+            return
+        }
         appendLog(
                 if (enteredPairingPort != null) {
                     "Pairing with localhost:$enteredPairingPort."
@@ -308,7 +362,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 setBusy(false)
                 if (port > 0) {
-                    autofillDebugPort(port)
+                    autofillDebugPort(port, force = true)
                     appendLog("Detected wireless debug port $port.")
                     toast(getString(R.string.toast_debug_port_detected, port))
                 } else {
@@ -321,7 +375,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connectToDevice() {
-        val debugPort = debugPortInput.text.toString().trim().toIntOrNull()
+        val debugPort = parseAdbPort(debugPortInput.text)
         if (debugPort == null) {
             toast(getString(R.string.toast_invalid_debug_port))
             return
@@ -331,6 +385,12 @@ class MainActivity : ComponentActivity() {
         setBusy(true)
         runAsync {
             val connectAttempt = connectWithRecoveredDebugPort(debugPort)
+            val authorizedDevice = if (connectAttempt.result.getOrNull()?.connected() == true) {
+                runCatching { AdbManager.getAuthorizedDevices(this).firstOrNull()?.name }.getOrNull()
+                    ?.also { runCatching { AdbManager.grantSelfPermissions(this, it) } }
+            } else {
+                null
+            }
             runOnUiThread {
                 setBusy(false)
                 if (connectAttempt.redetectedPort != null) {
@@ -345,12 +405,8 @@ class MainActivity : ComponentActivity() {
                 }
                 connectAttempt.result
                         .onSuccess { command ->
-                            if (isSuccessfulConnect(command)) {
-                                connectedDeviceName =
-                                        AdbManager.getAuthorizedDevices(this).firstOrNull()?.name
-                                runCatching {
-                                    AdbManager.grantSelfPermissions(this, connectedDeviceName)
-                                }
+                            if (command.connected() && authorizedDevice != null) {
+                                connectedDeviceName = authorizedDevice
                                 AppPrefs.setSetupComplete(this, true)
                                 appendLog(
                                         "Device connected${connectedDeviceName?.let { ": $it" } ?: "."}"
@@ -378,7 +434,7 @@ class MainActivity : ComponentActivity() {
     private fun connectWithRecoveredDebugPort(initialPort: Int): AdvancedConnectAttempt {
         AppPrefs.setDebugPort(this, initialPort.toString())
         val initialResult = runCatching { AdbManager.connect(this, initialPort) }
-        if (initialResult.isSuccess && isSuccessfulConnect(initialResult.getOrThrow())) {
+        if (initialResult.getOrNull()?.connected() == true) {
             return AdvancedConnectAttempt(finalPort = initialPort, result = initialResult)
         }
 
@@ -394,10 +450,6 @@ class MainActivity : ComponentActivity() {
                 result = retryResult,
                 redetectedPort = redetectedPort
         )
-    }
-
-    private fun isSuccessfulConnect(command: AdbCommandResult): Boolean {
-        return command.exitCode == 0 && command.stdout.contains("connected", ignoreCase = true)
     }
 
     private fun setupDeviceSettingsMenu() {
@@ -603,6 +655,7 @@ class MainActivity : ComponentActivity() {
                                     beatSaberVersionTag
                             )
                             intent.putExtra(BrowserActivity.EXTRA_URL, url)
+                            intent.putExtra(BrowserActivity.EXTRA_CONNECTED_DEVICE_NAME, device)
                             startActivity(intent)
                         }
                         .onFailure {
@@ -617,6 +670,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setBusy(isBusy: Boolean) {
+        busy = isBusy
+        studioAvailability(busy = isBusy)
         findViewById<Button>(R.id.btnPairDevice).isEnabled = !isBusy
         findViewById<Button>(R.id.btnDetectPairingPort).isEnabled = !isBusy
         findViewById<Button>(R.id.btnDetectDebugPort).isEnabled = !isBusy
@@ -638,81 +693,6 @@ class MainActivity : ComponentActivity() {
     ) {
         textView.text = if (enabled) enabledText else disabledText
         textView.setTextColor(if (enabled) STATUS_OK_COLOR else STATUS_WARN_COLOR)
-    }
-
-    private fun openDeveloperOptions(showToast: Boolean = true): Boolean {
-        val launched =
-                launchFirstAvailable(
-                        listOf(
-                                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                    `package` = SETTINGS_PACKAGE
-                                    addFlags(
-                                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                                    Intent.FLAG_ACTIVITY_TASK_ON_HOME
-                                    )
-                                },
-                                Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
-                                    addFlags(
-                                            Intent.FLAG_ACTIVITY_NEW_TASK or
-                                                    Intent.FLAG_ACTIVITY_TASK_ON_HOME
-                                    )
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.Settings\$DevelopmentSettingsDashboardActivity"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.Settings\$DevelopmentSettingsActivity"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.DevelopmentSettings"
-                                            )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                },
-                                Intent(Intent.ACTION_MAIN).apply {
-                                    component =
-                                            ComponentName(
-                                                    SETTINGS_PACKAGE,
-                                                    "com.android.settings.SubSettings"
-                                            )
-                                    putExtra(
-                                            ":settings:show_fragment",
-                                            "com.android.settings.DevelopmentSettingsDashboardFragment"
-                                    )
-                                    addCategory(Intent.CATEGORY_DEFAULT)
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                        )
-                )
-
-        if (launched) {
-            if (showToast) {
-                toast(
-                        getString(
-                                R.string.toast_opened,
-                                getString(R.string.target_developer_settings)
-                        )
-                )
-            }
-            return true
-        }
-
-        return openSettingsAppInfo(showToast = showToast)
     }
 
     private fun openSettingsAppInfo(showToast: Boolean = true): Boolean {
@@ -868,7 +848,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun autofillPairingPort(port: Int) {
-        if (port <= 0 || pairingPortInput.text.toString().trim().toIntOrNull() != null) {
+        if (port <= 0) {
             return
         }
         pairingPortInput.setText(port.toString())
@@ -934,7 +914,7 @@ class MainActivity : ComponentActivity() {
         private const val SETTINGS_PACKAGE = "com.android.settings"
         private const val DEVELOPMENT_SETTINGS_KEY = "development_settings_enabled"
         private const val ADB_ENABLED_KEY = "adb_enabled"
-        private const val STATUS_OK_COLOR = 0xFF65D17A.toInt()
+        private const val STATUS_OK_COLOR = 0xFF80F0D2.toInt()
         private const val STATUS_WARN_COLOR = 0xFFFFB35C.toInt()
         private const val POLL_INTERVAL_MS = 3_000L
         private const val LOG_AUTO_SCROLL_THRESHOLD_PX = 96
