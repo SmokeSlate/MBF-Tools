@@ -8,11 +8,11 @@ internal val targetPack get() = requireNotNull(RecommendedModPacks.forVersion(TA
 
 internal enum class SetupRoute { PATCH, DOWNGRADE, MODS, CHANNEL, MANUAL }
 
-internal fun setupRoute(version: String, loader: String?, targets: Set<String>): SetupRoute = when {
-    loader != null && (version != TARGET || loader != "Scotland2") -> SetupRoute.MANUAL
+internal fun setupRoute(version: String, loader: String?, targets: Set<String>, target: String = TARGET): SetupRoute = when {
+    loader != null && (version != target || loader != "Scotland2") -> SetupRoute.MANUAL
     loader != null -> SetupRoute.MODS
-    version == TARGET -> SetupRoute.PATCH
-    TARGET in targets -> SetupRoute.DOWNGRADE
+    version == target -> SetupRoute.PATCH
+    target in targets -> SetupRoute.DOWNGRADE
     else -> SetupRoute.CHANNEL
 }
 
@@ -115,4 +115,4 @@ internal fun setupProgress(message: String): String? = when {
     else -> null
 }
 
-internal class MissingDiff : Exception("No downgrade files lead to $TARGET. Back up your saves. In your Quest library, open Beat Saber settings and choose Release channels. If an older supported build is offered, install it and try again. Otherwise wait for new downgrade files.")
+internal class MissingDiff(target: String = TARGET) : Exception("No downgrade files lead to $target. Back up your saves. In your Quest library, open Beat Saber settings and choose Release channels. If an older supported build is offered, install it and try again. Otherwise wait for new downgrade files.")

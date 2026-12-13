@@ -8,6 +8,8 @@ The recommended pack includes Replay 0.5.2, BetterHaptics, QBeatSaberPlus Multip
 
 **Back up your saves before starting.** Setup can reinstall Beat Saber. It copies up to five shared save files to `/sdcard/MBFTools/Backups`. If the game and PlayerDataKeeper disagree, setup backs up both and asks which saves to use. This backup excludes Android app-private data, custom mods and downloaded music packs.
 
+In **Advanced**, choose **Unmod Game** to return to the official game or **Change Modded Version** to select another build. Switching from a modded game requires a Meta Store reinstall. The official game does not automatically import local backups. Versions other than 1.40.8 get core mods only.
+
 ## Manage Game
 
 - Browse the latest compatible releases from BSQMods. The app refreshes the list at launch and keeps the last successful list for offline browsing. Select **Refresh** in **Add Mods** to check again.

@@ -303,4 +303,11 @@
     <string name="studio_advanced">Advanced\n<small>ADB shell, tuning and MBF</small></string>
     <string name="studio_updates">Check for updates</string>
     <string name="chat_log_copied">Log link copied. Paste it when your draft has room.</string>
+    <string name="game_custom_package">Custom package</string>
+    <string name="game_not_installed">Not installed</string>
+    <string name="game_official">Official game</string>
+    <string name="change_modded_version">Change Modded Version</string>
+    <string name="unmod_game">Unmod Game</string>
+    <string name="game_version_pending">Version change requested · %1$s</string>
+    <string name="game_version_verified">Verified %1$s and core mods. Use Open MBF to manage this version.</string>
 </resources>

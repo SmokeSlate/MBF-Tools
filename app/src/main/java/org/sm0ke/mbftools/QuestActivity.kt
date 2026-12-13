@@ -72,6 +72,7 @@ class QuestActivity : ComponentActivity() {
     private val cards by lazy { StudioCards(this) }
     private val catalog by lazy { CatalogPages(this, cards, { gamePage() }, ::chooseFiles) }
     private val page get()=intent.getStringExtra("page")
+    private val setupTarget get() = intent.getStringExtra("setupTarget") ?: TARGET
     private val setupLocked get()=(page=="setup" && installing) || intent.getBooleanExtra("duringSetup",false)
     private lateinit var progress: ProgressBar
     private var running = false
@@ -113,7 +114,7 @@ class QuestActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, backGuard)
         when (intent.getStringExtra("page")) {
             "setup" -> if (savedInstanceState == null) runSetup() else setupError("Setup was interrupted. Check the installed game before retrying.")
-            "advanced" -> advancedPage()
+            "advanced" -> Unit // Refresh in onResume after returning from the store.
             "game" -> gamePage()
             "shell" -> shellPage()
             "support" -> intent.getStringExtra("plan")?.let { planPage(it) } ?: supportPage()
@@ -190,6 +191,7 @@ class QuestActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (page == "advanced" && !running) advancedPage()
         studioAvailability(setupLocked,running)
         refreshGameButton()
     }
@@ -201,7 +203,8 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
-    private fun <T> job(message: String, task: () -> T, passive: Boolean = false, failure: ((String) -> Unit)? = null, complete: (T) -> Unit) {
+    private fun <T> job(message: String, task: () -> T, passive: Boolean = false, failure: ((String) -> Unit)? = null,
+                        saveRetry: ((SaveSource) -> Unit)? = null, complete: (T) -> Unit) {
         if (running) return
         // Background reads never lock navigation or overwrite a newer screen.
         val version = ++pageVersion
@@ -215,14 +218,15 @@ class QuestActivity : ComponentActivity() {
             result.onSuccess(complete).onFailure { error ->
                 val detail = error.message?.take(600) ?: "Operation failed. Check Support and Debug."
                 if (error !is PlaylistPaused) AppLog.error("Quest", detail)
-                if (installing && error is SaveConflict) {
-                    setupError(detail)
+                if ((installing || saveRetry != null) && error is SaveConflict) {
+                    if (installing) setupError(detail) else backGuard.isEnabled = false
+                    val retry = saveRetry ?: ::runSetup
                     AlertDialog.Builder(this@QuestActivity)
                         .setTitle("Which saves should the game use?")
                         .setMessage("$detail\n\n" + error.names.joinToString(", ") +
                             "\n\nChoose DataKeeper if you just reinstalled Beat Saber and want your previous progress.")
-                        .setPositiveButton("DataKeeper") { _, _ -> runSetup(SaveSource.DATAKEEPER) }
-                        .setNegativeButton("Current game") { _, _ -> runSetup(SaveSource.GAME) }
+                        .setPositiveButton("DataKeeper") { _, _ -> retry(SaveSource.DATAKEEPER) }
+                        .setNegativeButton("Current game") { _, _ -> retry(SaveSource.GAME) }
                         .setNeutralButton(android.R.string.cancel, null).show()
                 } else if (failure != null) failure(detail)
                 else if (installing) setupError(detail, error is MissingDiff) else status.text = detail
@@ -252,15 +256,18 @@ class QuestActivity : ComponentActivity() {
         val tracker = installPanel()
         job("Checking your installation and available versions", {
             QuestAgent.use(applicationContext) {
-                setup(tracker, source)
+                setup(tracker, source, setupTarget)
             }
         }) {
             installTimer?.cancel()
             installing = false
             AppPrefs.setSetupComplete(this,true)
             AppPrefs.setGameSetupPending(this, false)
-            AppLog.info("Quest","Verified $TARGET and all recommended mods.")
-            startActivity(game(this).putExtra("verified",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            AppPrefs.setRequestedVersion(this,null)
+            AppLog.info("Quest","Verified $setupTarget and its core mods.")
+            val next = if (setupTarget == TARGET) game(this).putExtra("verified",true)
+                else advanced(this).putExtra("verifiedVersion",setupTarget)
+            startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             finish()
         }
     }
@@ -282,7 +289,10 @@ class QuestActivity : ComponentActivity() {
         val percent = findViewById<TextView>(R.id.installPercent)
         log.text = ""
         phases.removeAllViews()
-        val rows = InstallPhase.entries.associateWith { cards.label(phases, it.label, 16, true) }
+        fun phaseName(phase: InstallPhase) = if (phase == InstallPhase.PATCH)
+            "Install ${setupTarget.substringBefore('_')} and core mods" else phase.label
+        val rows = InstallPhase.entries.filter { it != InstallPhase.MODS || setupTarget == TARGET }
+            .associateWith { cards.label(phases, phaseName(it), 16, true) }
         var latest = InstallUpdate(InstallPhase.CHECK, "Preparing the setup agent", 0)
         var updatedAt = 0
         fun tick() {
@@ -313,7 +323,7 @@ class QuestActivity : ComponentActivity() {
                 val done = phase < event.phase || event.percent == 100
                 val active = !done && phase == event.phase
                 val mark = when { skipped -> "–"; done -> "✓"; active -> "●"; else -> "○" }
-                row.text = "$mark   " + if (skipped) "No reinstall needed" else phase.label
+                row.text = "$mark   " + if (skipped) "No reinstall needed" else phaseName(phase)
                 row.setTextColor(android.graphics.Color.parseColor(when {
                     active -> "#80F0D2"
                     done && !skipped -> "#F4F6FF"
@@ -348,10 +358,10 @@ class QuestActivity : ComponentActivity() {
         note(message)
         val history = findViewById<TextView>(R.id.installLog).text.toString()
         if (history.isNotEmpty()) action("View install logs") { showText("Install logs", history + message) }
-        if (missing) action("Open Beat Saber in the store",true) { open("https://www.meta.com/experiences/2448060205267927/") }
+        if (missing) action("Open Beat Saber in the store",true) { openGameStore() }
         action("Check again and resume",true) { runSetup() }
         action("Support and Debug") { startActivity(support(this).putExtra("duringSetup",true)) }
-        action("Advanced") { startActivity(Intent(this,MainActivity::class.java)) }
+        action("Advanced") { startActivity(advanced(this)) }
     }
 
     private fun libraryAction(label: String, click: () -> Unit) {
@@ -444,7 +454,11 @@ class QuestActivity : ComponentActivity() {
                 }
                 status.text = if (complete) "Setup complete  ·  1.40.8 and recommended mods verified" else "Beat Saber ${app.optString("version")}"
                 if (app.optString("loader_installed") != "Scotland2" || app.optString("version") != TARGET) {
-                    action("Set up 1.40.8", true) { reviewSetup() }
+                    if (app.isNull("loader_installed")) action("Set up 1.40.8", true) { reviewSetup() }
+                    else {
+                        actions.removeAllViews()
+                        action("Change Modded Version", true) { startActivity(advanced(this)) }
+                    }
                     action("Advanced · Open MBF") { manualMbf() }
                     return@job
                 }
@@ -506,16 +520,162 @@ class QuestActivity : ComponentActivity() {
             return cards.label(cards.column(row),value,15,true,"#F4F6FF").apply { gravity = android.view.Gravity.END }
         }
         detail("Package",packageId)
-        detail("Game version",version ?: "Not installed")
-        val loader = detail("Mod loader","Unknown")
-        if (version != null && packageId == GAME) {
-            job("", { runCatching { QuestAgent.use(applicationContext) {
-                val app = status().optJSONObject("app_info")
-                if (app == null || app.isNull("loader_installed")) "Not installed" else app.getString("loader_installed")
-            } }.getOrDefault("Unavailable") }, passive = true) { loader.text = it }
+        detail("Game version",version ?: getString(R.string.game_not_installed))
+        val loader = detail("Mod loader",if (version == null) getString(R.string.game_not_installed) else "Checking…")
+        val pending = AppPrefs.requestedVersion(this)
+        val backup = AppPrefs.lastGameBackup(this)
+        if (backup != null) action("Last save backup",parent=tools) {
+            showText("Shared save backup","$backup\n\nOnly shared saves are backed up. The official game does not automatically import this folder.")
         }
-        cards.tile(install,"Mod Beat Saber","Run setup again") { startActivity(Intent(this,GuideActivity::class.java)) }
+        if (version == null && packageId == GAME) {
+            cards.tile(install,"Install Beat Saber","Get the official game from the Meta Store") { openGameStore() }
+            action("Check installation",parent=install) { advancedPage() }
+            if (pending != null) {
+                cards.label(install,"After installing, start and close Beat Saber. Return here for $pending.",15)
+                action("Cancel version change",parent=install) { clearVersionChange() }
+            }
+            return
+        }
+        if (packageId != GAME) {
+            loader.text = getString(R.string.game_custom_package)
+            cards.label(install,"Select the standard Beat Saber package in Connection settings to manage the installation.",15)
+            return
+        }
+        var current: GameInstallation? = null
+        val resume = if (pending != null) {
+            val button = action("Continue to $pending",true,install) { current?.let { selectVersion(it,pending) } }
+            action("Cancel version change",parent=install) { clearVersionChange() }
+            button
+        } else {
+            cards.tile(install,"Mod Beat Saber","Run setup for 1.40.8 with recommended mods") {
+                val game = current
+                if (game != null && game.modded && game.version != TARGET) selectVersion(game,TARGET)
+                else startActivity(Intent(this,GuideActivity::class.java))
+            }
+            null
+        }
+        val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
+        val remove = action(getString(R.string.unmod_game),parent=install) { current?.let { confirmRemoval(it,null) } }
+        remove.setTextColor(android.graphics.Color.parseColor("#FFB9B4"))
+        fun availability(button: Button, enabled: Boolean) {
+            button.isEnabled = enabled
+            button.alpha = if (enabled) 1f else 0.43f
+        }
+        resume?.let { availability(it,false) }
+        availability(change,false)
+        availability(remove,false)
         cards.tile(install,"Diagnostics","Check this Quest and review the local log") { startActivity(support(this)) }
+        job("", { QuestAgent.use(applicationContext) {
+            val state = status()
+            state.installation() to state.canResumeLaunch()
+        } }, passive = true, failure = {
+            loader.text = getString(R.string.status_unavailable)
+            status.text = it
+            action("Retry game check",parent=install) { advancedPage() }
+        }) { (game, launchable) ->
+            if (game == null) {
+                loader.text = getString(R.string.game_not_installed)
+                action("Open Meta Store",parent=install) { openGameStore() }
+                return@job
+            }
+            current = game
+            loader.text = game.loader ?: getString(R.string.game_official)
+            availability(change,true)
+            availability(remove,game.modded)
+            if (launchable && AppPrefs.isGameSetupPending(this)) {
+                AppPrefs.setGameSetupPending(this,false)
+                studioAvailability()
+            }
+            if (pending != null) {
+                status.text = getString(R.string.game_version_pending,pending)
+                resume?.let { availability(it,true) }
+            } else if (intent.getStringExtra("verifiedVersion") == game.version) {
+                status.text = getString(R.string.game_version_verified,game.version)
+                intent.removeExtra("verifiedVersion")
+            }
+        }
+    }
+
+    private fun openGameStore() = open("https://www.meta.com/experiences/2448060205267927/")
+
+    private fun clearVersionChange() {
+        AppPrefs.setRequestedVersion(this,null)
+        advancedPage()
+    }
+
+    private fun chooseVersion(game: GameInstallation) {
+        val versions = game.choices()
+        if (versions.isEmpty()) {
+            unavailableVersion(game)
+            return
+        }
+        val labels = versions.map { version ->
+            val suffix = if (version == TARGET) "Recommended" else "Core mods only"
+            "$version   ·   $suffix"
+        }
+        AlertDialog.Builder(this).setTitle(getString(R.string.change_modded_version))
+            .setItems(labels.toTypedArray()) { _, index -> selectVersion(game,versions[index]) }
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+
+    private fun unavailableVersion(game: GameInstallation) {
+        val message = if (game.supported.isEmpty()) "MBF could not load supported versions. Check your connection and try again."
+            else "No supported path from ${game.version}. Check Beat Saber’s release channels in your Quest library, install a supported build and try again."
+        AlertDialog.Builder(this).setTitle("Version unavailable").setMessage(message)
+            .setPositiveButton("Check again") { _, _ -> advancedPage() }
+            .setNeutralButton("Open Meta Store") { _, _ -> openGameStore() }
+            .setNegativeButton(android.R.string.cancel,null).show()
+    }
+
+    private fun selectVersion(game: GameInstallation, target: String) {
+        if (game.version == target && game.loader == "Scotland2") {
+            confirm("Resume setup for $target?", "Check the installed game and repair missing core mods.") {
+                startActivity(setup(this).putExtra("setupTarget",target))
+            }
+            return
+        }
+        if (target !in game.choices()) {
+            unavailableVersion(game)
+            return
+        }
+        if (game.modded) {
+            confirmRemoval(game,target)
+            return
+        }
+        val mods = if (target == TARGET) "Setup installs recommended mods." else
+            "Setup installs core mods only. Manage this version through Open MBF. Other versions may crash."
+        confirm("Mod Beat Saber $target?", "$mods\n\nSetup backs up shared saves and reinstalls Beat Saber. App-private data and downloaded music packs can be lost.") {
+            startActivity(setup(this).putExtra("setupTarget",target))
+        }
+    }
+
+    private fun confirmRemoval(game: GameInstallation, next: String?) {
+        val step = if (next == null) "Reinstall the official game from the Meta Store to play without mods. The store does not restore the local backup."
+            else "Reinstall from the Meta Store, start and close Beat Saber, then return to Advanced for $next. The store build must have a compatible downgrade path. You may need to reinstall mods."
+        AlertDialog.Builder(this).setTitle(if (next == null) "Unmod Game?" else "Switch to $next?")
+            .setMessage("This uninstalls Beat Saber ${game.version}. Close the game first.\n\n" +
+                "MBF Tools backs up shared saves before removal. Android app-private data and downloaded music packs can be lost.\n\n$step")
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton("Back up and uninstall") { _, _ -> removeGame(game,next) }.show()
+    }
+
+    private fun removeGame(game: GameInstallation, next: String?, source: SaveSource? = null) {
+        backGuard.isEnabled = true
+        job("Checking the game and backing up shared saves…", {
+            QuestAgent.use(applicationContext) { removeModdedGame(game,next,source) }
+        }, failure = {
+            backGuard.isEnabled = false
+            status.text = it
+        }, saveRetry = { removeGame(game,next,it) }) { path ->
+            backGuard.isEnabled = false
+            advancedPage()
+            val followUp = if (next == null) "Install Beat Saber from the Meta Store to finish unmodding."
+                else "Install the official game, start and close it, then return to Advanced and choose Continue to $next."
+            AlertDialog.Builder(this).setTitle("Modded game removed")
+                .setMessage("$followUp\n\nShared save backup\n$path")
+                .setPositiveButton("Open Meta Store") { _, _ -> openGameStore() }
+                .setNegativeButton("Later",null).show()
+        }
     }
 
     private fun manualMbf() {

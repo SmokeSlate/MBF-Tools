@@ -4,13 +4,22 @@ The guide handles developer mode, wireless debugging and pairing. At the last st
 
 ## Installation
 
-The automatic route only accepts the standard Beat Saber package and targets `1.40.8_7379`. It checks for game assets and a direct or multi-step path from the installed version. A stock copy already on the target skips the downgrade. A Scotland2 copy on the target can repair missing core mods and reapply recommendations. Other modded builds require manual review.
+The automatic route only accepts the standard Beat Saber package and targets `1.40.8_7379`. It checks for game assets and a direct or multi-step path from the installed version. A stock copy already on the target skips the downgrade. A Scotland2 copy on the target can repair missing core mods and reapply recommendations. To switch from another modded build, use **Advanced → Change Modded Version**.
 
 If downgrade files are missing, the app links to the Meta store. In the headset library, open Beat Saber settings and check Release channels. Choose an available build with a supported downgrade path, let the download finish, then tap **Check again and resume**. The app does not sign into Meta or change release channels.
 
 Before replacing the game, setup stops Beat Saber and backs up five shared files when present. These are `PlayerData.dat`, `PlayerData.dat.bak`, `AvatarData.dat`, `ControllerProfiles.dat` and `ControllerProfiles.dat.bak`. It verifies each copy under `/sdcard/MBFTools/Backups` and stores PlayerDataKeeper copies in a separate subfolder. If the two sources differ, choose which saves to use. Both backups remain available. Setup stages the selected files in PlayerDataKeeper so the game can restore them with the right ownership. Keep an independent backup of your data. This process excludes Android app-private data, custom mods and music packs.
 
 Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launching the game during replacement or repair. Once the correct build, OBB, Scotland2 and core mods are verified, you can launch even if an optional download fails. Setup opens Manage Game automatically after it verifies all recommendations. Launch testing is separate.
+
+### Unmod or switch versions
+
+Close Beat Saber and go to **Advanced → Installation**. Both actions ask for confirmation before uninstalling a modded game. MBF Tools checks that the game is closed and verifies the shared save backup first. **Last save backup** shows its location.
+
+- **Unmod Game** removes the modded game. Reinstall the official game from the Meta Store. The official game does not automatically import MBF Tools backups.
+- **Change Modded Version** lists builds with core mods. Choose one, reinstall the official game from the Meta Store, start it once and close it. Return to **Advanced** and choose **Continue**. MBF Tools checks for a compatible path from the installed build before patching. If you already have the official game, you can choose a reachable version directly.
+
+Only 1.40.8 gets the recommended pack. Other versions install core mods only. Use **Open MBF** to manage their mods.
 
 ### Recommended mods for 1.40.8
 

@@ -38,6 +38,17 @@ class SetupRecoveryTest {
         return result.trim()
     }
 
+    @Test fun unmodSnapshotLeavesBothOriginalsAlone() {
+        val active = temp.newFolder("active").resolve("PlayerData.dat").apply { writeText("game") }
+        val keeper = temp.newFolder("keeper").resolve("PlayerData.dat").apply { writeText("keeper") }
+        val conflicts = SharedSaveBackup("active","keeper","snapshot").snapshot(::shell)
+        assertEquals(listOf("PlayerData.dat"),conflicts)
+        assertEquals("game",active.readText())
+        assertEquals("keeper",keeper.readText())
+        assertEquals("game",temp.root.resolve("snapshot/PlayerData.dat").readText())
+        assertEquals("keeper",temp.root.resolve("snapshot/datakeeper/PlayerData.dat").readText())
+    }
+
     @Test fun missingGameDirectoryStopsBeforeStaging() {
         val keeper = temp.newFolder("keeper").resolve("PlayerData.dat")
         keeper.writeText("previous progress")

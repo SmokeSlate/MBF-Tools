@@ -12,9 +12,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
-internal fun JSONObject.gameReady(): Boolean {
+internal fun JSONObject.gameReady(target: String = TARGET): Boolean {
     val game = optJSONObject("app_info") ?: return false
-    return game.optString("version") == TARGET && game.optString("loader_installed") == "Scotland2" &&
+    return game.optString("version") == target && game.optString("loader_installed") == "Scotland2" &&
         game.optBoolean("obb_present") && optString("modloader_install_status") == "Ready" &&
         optJSONObject("core_mods")?.optString("core_mod_install_status") == "Ready"
 }
@@ -23,8 +23,10 @@ internal fun JSONObject.gameReady(): Boolean {
 // game, including one restored after a failed install, is also safe to launch.
 internal fun JSONObject.canResumeLaunch(): Boolean {
     val game = optJSONObject("app_info") ?: return false
-    return gameReady() || (game.has("loader_installed") && game.isNull("loader_installed") &&
-        game.optString("version").isNotBlank() && game.optBoolean("obb_present"))
+    val version = game.optString("version")
+    if (version.isBlank()) return false
+    return gameReady(version) || (game.has("loader_installed") && game.isNull("loader_installed") &&
+        game.optBoolean("obb_present"))
 }
 
 internal fun checkEffectSupport(id: String, version: String, installed: List<JSONObject>) {
@@ -286,32 +288,54 @@ internal class QuestAgent private constructor(private val context: Context, priv
 
     private fun packBytes() = Base64.decode(requireNotNull(targetPack.bundledQmodBase64), Base64.DEFAULT)
 
-    fun setup(progress: InstallProgress, saveSource: SaveSource? = null) {
+    private fun backupSaves(source: SaveSource?, snapshotOnly: Boolean = false): String {
+        // Paths are resolved by the paired headset shell.
+        val storage = "/sdcard"
+        val path = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
+        val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path)
+        if (snapshotOnly) backup.snapshot(::shell) else backup.stage(source, ::shell)
+        AppPrefs.rememberBackup(context, path)
+        AppLog.info("Setup", "Shared save backup saved to $path")
+        return path
+    }
+
+    fun removeModdedGame(expected: GameInstallation, next: String?, source: SaveSource?): String {
+        val current = status().installation() ?: error("Beat Saber is no longer installed.")
+        val path = expected.removeAfterBackup(current, next, { context.command(device,it,120_000) }) {
+            backupSaves(source, snapshotOnly = next == null)
+        }
+        AppPrefs.setRequestedVersion(context,next)
+        AppPrefs.setGameSetupPending(context,false)
+        return path
+    }
+
+    fun setup(progress: InstallProgress, saveSource: SaveSource? = null, target: String = TARGET) {
         progress.stage(InstallPhase.CHECK, 2, "Checking the game and available versions")
         val before = status()
-        val app = before.optJSONObject("app_info") ?: error("Install Beat Saber and start it once first.")
+        val state = before.installation() ?: error("Install Beat Saber and start it once first.")
+        val app = before.getJSONObject("app_info")
         val core = before.optJSONObject("core_mods") ?: error("Cannot check available versions. Check your internet connection.")
-        val targets = core.getJSONArray("downgrade_versions")
-        val route = setupRoute(app.getString("version"), if (app.isNull("loader_installed")) null else app.getString("loader_installed"),
-            (0 until targets.length()).map { targets.getString(it) }.toSet())
-        if (route == SetupRoute.CHANNEL) throw MissingDiff()
-        check(route != SetupRoute.MANUAL) { "Another version is already modded. Back up your saves and use Advanced." }
+        check(target in state.supported) { "Core mods are unavailable for $target. Choose another version in Advanced." }
+        val route = setupRoute(state.version, state.loader, state.downgrades, target)
+        if (route == SetupRoute.CHANNEL) throw MissingDiff(target)
+        check(route != SetupRoute.MANUAL) { "Use Change Modded Version in Advanced to reinstall the official game first." }
         check(app.optBoolean("obb_present")) { "Open the official game once to finish downloading game data." }
         val repair = core.optString("core_mod_install_status") != "Ready" || before.optString("modloader_install_status") != "Ready"
         progress.route(route, repair)
         if (route != SetupRoute.MODS) {
-            progress.stage(InstallPhase.BACKUP, 4, "Backing up shared saves")
-            val storage = "/sdcard"
-            val saves = "$storage/Android/data/$GAME/files"
-            val backup = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
-            shell("am force-stop $GAME")
-            SharedSaveBackup(saves, "$storage/ModData/$GAME/Mods/datakeeper", backup)
-                .stage(saveSource, ::shell)
-            AppLog.info("Setup", "Shared save backup saved to $backup")
             val patch = JSONObject(context.assets.open("setup-1408.json").bufferedReader().use { it.readText() })
             check(patch.getString("downgrade_to") == TARGET)
-            if (route == SetupRoute.PATCH) patch.put("downgrade_to", JSONObject.NULL)
-            progress.stage(InstallPhase.PATCH, 6, "Preparing Beat Saber 1.40.8")
+            if (target != TARGET) {
+                val xml = if (route == SetupRoute.PATCH) app.getString("manifest_xml") else
+                    request(JSONObject().put("type","GetDowngradedManifest").put("version",target),
+                        "DowngradedManifest").getString("manifest_xml")
+                patch.put("manifest_mod",versionManifest(xml,target))
+            }
+            patch.put("downgrade_to", if (route == SetupRoute.PATCH) JSONObject.NULL else target)
+            progress.stage(InstallPhase.BACKUP, 4, "Backing up shared saves")
+            shell("am force-stop $GAME")
+            backupSaves(saveSource)
+            progress.stage(InstallPhase.PATCH, 6, "Preparing Beat Saber ${target.substringBefore('_')}")
             val receipt = request(patch, "Patched") { message ->
                 if (message.startsWith("Reinstalling modded app")) AppPrefs.setGameSetupPending(context, true)
                 progress.agent(message)
@@ -322,10 +346,14 @@ internal class QuestAgent private constructor(private val context: Context, priv
             AppPrefs.setGameSetupPending(context, true)
             request(JSONObject().put("type","QuickFix").put("wipe_existing_mods", false), "Mods", progress::agent)
         }
-        progress.stage(InstallPhase.PATCH, 77, "Verifying Beat Saber 1.40.8")
+        progress.stage(InstallPhase.PATCH, 77, "Verifying Beat Saber ${target.substringBefore('_')}")
         val patched = status()
-        check(patched.gameReady()) { "Core mods or game data need repair. Retry setup." }
+        check(patched.gameReady(target)) { "Core mods or game data need repair. Retry setup." }
         AppPrefs.setGameSetupPending(context, false)
+        if (target != TARGET) {
+            progress.stage(InstallPhase.VERIFY, 100, "Game and core mods verified")
+            return
+        }
         val installed = patched.mods()
         progress.stage(InstallPhase.MODS, 80, "Checking recommended mods")
         val previousPack = installed.singleOrNull { it.getString("id") == PACK_ID }

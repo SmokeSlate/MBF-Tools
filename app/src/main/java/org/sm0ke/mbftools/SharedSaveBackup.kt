@@ -13,8 +13,7 @@ internal class SharedSaveBackup(
 ) {
     private val names = "PlayerData.dat PlayerData.dat.bak AvatarData.dat ControllerProfiles.dat ControllerProfiles.dat.bak"
 
-    fun stage(choice: SaveSource?, run: (String) -> String) {
-        val conflicts = run("""
+    fun snapshot(run: (String) -> String): List<String> = run("""
             set -e
             if ! ls -a $game >/dev/null 2>&1; then
               echo "Cannot read the game saves. Open Beat Saber once, close it and retry setup." >&2
@@ -33,6 +32,9 @@ internal class SharedSaveBackup(
               fi
             done
         """.trimIndent()).lines().filter { it.isNotBlank() }
+
+    fun stage(choice: SaveSource?, run: (String) -> String) {
+        val conflicts = snapshot(run)
         if (conflicts.isNotEmpty() && choice == null) throw SaveConflict(conflicts)
 
         val preferKeeper = if (choice == SaveSource.DATAKEEPER) "true" else "false"
