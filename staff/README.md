@@ -24,4 +24,4 @@ Run `node --test staff/test.mjs` and `node --check staff/public/app.js` from the
 
 Copy main.mjs, service.mjs, public, compose.yaml and tunnel.yml to the stack directory. Preserve the existing state directory and tunnel.json. The Deno process runs as UID 1000 and needs read access to public and write access to state. Only UID 65532 needs to read tunnel.json. Keep the tunnel credential and database outside source control.
 
-Run `docker compose up -d --force-recreate staff` to load the changed files. Restart the tunnel only when its configuration changes. The mod selector uses the id, name and version fields of the Android catalog. Refresh public/catalog.json when the package catalog changes.
+Run `docker compose up -d --force-recreate staff` to load the changed files. Restart the tunnel only when its configuration changes. The staff service fetches the Quest 1.40.8 feed when a signed-in staff member opens the mod selector. It caches the list for 15 minutes and keeps the last good list in memory during outages. A plan contains mod IDs only. The headset checks each selected download independently.

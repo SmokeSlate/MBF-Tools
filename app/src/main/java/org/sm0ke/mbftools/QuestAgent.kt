@@ -16,11 +16,11 @@ internal fun JSONObject.mods() = getJSONArray("installed_mods").objects()
 
 internal class DownloadError(val status: Int) : IllegalStateException("Download failed (HTTP $status). Try again later.")
 
-internal fun questDownload(url: String, limit: Int, json: Boolean = false): ByteArray {
+internal fun questDownload(url: String, limit: Int, json: Boolean = false, timeout: Int = 45_000): ByteArray {
     val connection = URL(url).openConnection() as HttpsURLConnection
     try {
-        connection.connectTimeout = 15000
-        connection.readTimeout = 45000
+        connection.connectTimeout = minOf(15_000, timeout)
+        connection.readTimeout = timeout
         connection.setRequestProperty("User-Agent", "MBFTools/${BuildConfig.VERSION_NAME}")
         if (json) connection.setRequestProperty("Accept", "application/json")
         if (connection.responseCode != 200) throw DownloadError(connection.responseCode)
@@ -53,9 +53,6 @@ internal fun Context.command(device: String, command: String, timeout: Long = 30
     check(result.exitCode == 0) { result.stderr.take(320).ifBlank { "Headset command failed. Check the connection." } }
     return result.stdout.trim()
 }
-
-internal fun Context.modCatalog(): List<JSONObject> =
-    assets.open("mod-catalog.json").bufferedReader().use { JSONArray(it.readText()).objects() }
 
 internal class QuestAgent private constructor(private val context: Context, private val device: String) {
     private val dir = "/data/local/tmp/mbftools-${UUID.randomUUID()}"
@@ -216,16 +213,17 @@ internal class QuestAgent private constructor(private val context: Context, priv
         }
     }
 
-    fun addMod(id: String) {
+    fun addMod(id: String, selected: ModListing? = null) {
         val current = status()
         checkGame(current)
         check(current.mods().none { it.getString("id") == id }) { "This mod is already installed." }
-        val entry = context.modCatalog().singleOrNull { it.getString("id") == id }
-            ?: error("This mod is not available in the 1.40.8 catalog.")
-        val url = entry.getString("url")
-        require(id !in CORE_IDS && url.startsWith("https://github.com/"))
-        val bytes = questDownload(url, 48_000_000)
-        check(digest(bytes) == entry.getString("sha256")) { "This download has changed. Check for an app update." }
+        val entry = LiveMods.load(context).items[id]
+            ?: error("This mod is unavailable for Beat Saber 1.40.8. Refresh Add Mods and try again.")
+        check(selected == null || selected == entry) { "This listing changed. Reopen Add Mods and try again." }
+        val bytes = questDownload(entry.url, 48_000_000)
+        entry.verify(bytes) { url ->
+            JSONObject(questDownload(url, 2_000_000, json = true).toString(Charsets.UTF_8))
+        }
         val result = import(bytes, "install.qmod", "ImportedMod")
         check(result.getString("imported_id") == id)
         enable(id, true)

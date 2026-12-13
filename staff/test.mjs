@@ -7,7 +7,7 @@ const catalog=new Set(['CustomModels'])
 test('staff changes wake a live inbox and preserve deleted text without allowing player impersonation',async()=>{
   const rows=[{role:'support',id:'reply1',createdAt:20,text:'old'},{role:'user',id:'user1',createdAt:21,text:'hello'}]
   const calls=[]
-  const service=createService({catalog,store:{get:()=>({})},upstream:async(url,init)=>{
+  const service=createService({store:{get:()=>({})},upstream:async(url,init)=>{
     if(init.method!=='GET')calls.push([init.method,JSON.parse(init.body)])
     return Response.json({messages:rows,conversations:[],discordSync:true})
   }})
@@ -36,7 +36,7 @@ test('staff changes wake a live inbox and preserve deleted text without allowing
 test('the Discord key only creates short-lived review links for supported requests',async()=>{
   const state=new Map()
   let time=100
-  const service=createService({catalog,discordKey:'bot-test',now:()=>time,store:{
+  const service=createService({discordKey:'bot-test',now:()=>time,store:{
     get:k=>({value:state.get(String(k))}),set:(k,v)=>state.set(String(k),v)
   },upstream:()=>assert.fail('No chat admin call')})
   const call=(action,key='bot-test',more={})=>service(new Request('https://staff.mbf.tools/api/discord/plan',
@@ -93,9 +93,17 @@ test('allows one diagnostic plus separately approved captures and mod changes',(
   for(const invalid of [[],[{action:'recent'}],[{action:'songs'}],[{action:'shell'}],[{action:'diagnostic',cmd:'x'}],[{action:'diagnostic'},{action:'diagnostic'}],[{action:'mod-disable',id:'fake'}]])assert(!validSteps(invalid,catalog))
 })
 test('gated inbox, draft, approval link, expiry and sign out',async()=>{
-  let time=100,auth='',sent
+  let time=100,auth='',sent,requests=0
   const state=new Map()
-  const service=createService({catalog,now:()=>time,store:{get:key=>({value:state.get(String(key))}),set:(k,v)=>state.set(String(k),v)},upstream:async(url,init)=>{
+  const service=createService({now:()=>time,store:{get:key=>({value:state.get(String(key))}),set:(k,v)=>state.set(String(k),v)},upstream:async(url,init)=>{
+    if(url==='https://mods.bsquest.xyz/1.40.8_7379.json'){
+      assert.equal(init.headers,undefined)
+      if(++requests>1)return new Response('',{status:503})
+      const release=(version,id='demo')=>({id,version,name:'Demo',hash:'a'.repeat(40),modloader:'Scotland2',
+        download:'https://github.com/user/demo/releases/download/v1/demo.qmod'})
+      return Response.json({demo:{'1.0.9':release('1.0.9'),'1.0.10':release('1.0.10')},
+        chroma:{'1.0.0':release('1.0.0','chroma')},bad:{'1.0.0':release('1.0.0')}})
+    }
     if(init.headers['X-Admin-Key']!=='fake')return new Response('',{status:403})
     if(init.body)sent=JSON.parse(init.body)
     return Response.json({conversations:[{id:'abc',lastMessageAt:50}],clientToken:'hidden',messages:[]})
@@ -110,7 +118,15 @@ test('gated inbox, draft, approval link, expiry and sign out',async()=>{
   assert.equal((await api('/api/reply',{id:'abc',message:'',steps:[{action:'recent'}]})).status,400)
   assert.equal((await api('/api/reply',{id:'missing',message:'x'})).status,404)
   assert(!sent)
-  const steps=[{action:'diagnostic'},{action:'screenshot'}]
+  assert.equal(requests,0)
+  const list=[{id:'demo',version:'1.0.10',name:'Demo'}]
+  assert.deepEqual(await (await api('/api/catalog')).json(),list)
+  assert.equal((await api('/api/reply',{id:'abc',steps:[{action:'mod-add',id:'bad'}],message:''})).status,400)
+  assert.equal(requests,1)
+  time+=900001
+  assert.deepEqual(await (await api('/api/catalog')).json(),list)
+  assert.equal(requests,2)
+  const steps=[{action:'diagnostic'},{action:'screenshot'},{action:'mod-add',id:'demo'}]
   const response=await api('/api/reply',{id:'abc',steps,message:'Review'})
   assert.deepEqual(await response.json(),{ok:true});assert.equal(sent.role,'support')
   const path=sent.text.match(/\/plan\/[a-f0-9]{32}/)[0]

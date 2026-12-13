@@ -170,13 +170,11 @@ function preview(){
 }
 function builder(){draft=[...steps];preview();$('builder').showModal()}
 async function mods(){
-  if(!$('catalog').options.length){
-    const list=await (await fetch('/catalog.json')).json()
-    for(const item of list)$('catalog').add(new Option(item.name+' · '+item.version,item.id))
-  }
+  const list=await api('catalog')
+  $('catalog').replaceChildren(...list.map(item=>new Option(item.name+' · '+item.version,item.id)))
   $('operation').onchange();$('modDialog').showModal()
 }
-$('operation').onchange=()=>{$('impact').textContent=({'mod-add':'Install from the verified app catalog.','mod-enable':'Enable the mod and its required dependencies.','mod-disable':'The mod stays installed. Dependent mods may also be disabled.','mod-remove':'Remove the mod from the headset. The player must confirm this change.'})[$('operation').value]}
+$('operation').onchange=()=>{$('impact').textContent=({'mod-add':'Install from the Quest mod list after the headset verifies the download.','mod-enable':'Enable the mod and its required dependencies.','mod-disable':'The mod stays installed. Dependent mods may also be disabled.','mod-remove':'Remove the mod from the headset. The player must confirm this change.'})[$('operation').value]}
 $('chooseMod').onclick=()=>{
   const entry={action:$('operation').value,id:$('catalog').value}
   if(draft.length<8&&!draft.some(s=>title(s)===title(entry)))draft.push(entry)

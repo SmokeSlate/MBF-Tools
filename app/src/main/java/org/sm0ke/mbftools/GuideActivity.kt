@@ -18,6 +18,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -295,11 +297,27 @@ class GuideActivity : ComponentActivity() {
         stepCaption.setText(step.captionRes)
         stepImage.setImageResource(when (stepIndex) {
             STEP_PRECHECK -> R.drawable.studio_game
-            STEP_LAUNCH -> R.drawable.studio_pack
             else -> step.imageRes ?: android.R.drawable.ic_menu_gallery
         })
         updatePanelVisibility(step.panel)
         val launch = stepIndex == STEP_LAUNCH
+        val covers = findViewById<android.widget.LinearLayout>(R.id.guideModCovers)
+        covers.visibility = if (launch) android.view.View.VISIBLE else android.view.View.GONE
+        if (launch && covers.childCount == 0) {
+            val size = (110 * resources.displayMetrics.density).toInt()
+            for (id in listOf("BeatLeader", "BetterSongSearch", "graphicstweaks")) {
+                val image = ImageView(this).apply { visibility = android.view.View.GONE }
+                covers.addView(image, android.widget.LinearLayout.LayoutParams(0, size, 1f))
+                lifecycleScope.launch {
+                    val bitmap = ModCovers.get(this@GuideActivity, id) { true } ?: return@launch
+                    image.setImageBitmap(bitmap)
+                    image.visibility = android.view.View.VISIBLE
+                    if (stepIndex == STEP_LAUNCH) stepImage.visibility = android.view.View.GONE
+                }
+            }
+        }
+        stepImage.visibility = if (launch && (0 until covers.childCount).any { covers.getChildAt(it).visibility == android.view.View.VISIBLE })
+            android.view.View.GONE else android.view.View.VISIBLE
         val visible = android.view.View.VISIBLE
         val gone = android.view.View.GONE
         findViewById<android.view.View>(R.id.guideLaunchActions).visibility = if (launch) visible else gone

@@ -9,6 +9,7 @@ class LauncherActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLog.init(this)
         AppLog.info("Launcher", "Launcher opened.")
+        LiveMods.preload(applicationContext)
 
         val target =
                 if (AppPrefs.isSetupComplete(this) && !SetupState.isWirelessDebuggingEnabled(this)) {

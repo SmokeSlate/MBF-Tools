@@ -462,7 +462,7 @@ class QuestActivity : ComponentActivity() {
                         val name=mod.getString("name")
                         val enabled=mod.getBoolean("is_enabled")
                         val detail="v"+mod.getString("version")+mod.optString("author").takeIf {it.isNotBlank()}?.let {" · $it"}.orEmpty()
-                        cards.mod(cell,name,detail,enabled) {
+                        cards.mod(cell,id,name,detail,enabled) {
                             if (!running) AlertDialog.Builder(this).setTitle(name).setItems(arrayOf(if(enabled) "Disable" else "Enable","Remove")) { _,i ->
                                 editMod(if(i==1)"mod-remove" else if(enabled)"mod-disable" else "mod-enable",id)
                             }.show()
@@ -863,7 +863,7 @@ class QuestActivity : ComponentActivity() {
                     return@forEachIndexed
                 }
                 val id = step.optString("id")
-                if (op.startsWith("mod-") && !Regex("[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,63}").matches(id)) return@forEachIndexed
+                if (op.startsWith("mod-") && !LiveMods.validId.matches(id)) return@forEachIndexed
                 val button = action("${i+1}. $label $id") {
                     if (System.currentTimeMillis() >= plan.optLong("expiresAt")) {
                         status.text = "This support link expired."

@@ -14,6 +14,7 @@
         <HorizontalScrollView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:scrollbars="none">
             <LinearLayout android:id="@+id/modFilters" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
         </HorizontalScrollView>
+        <Button android:id="@+id/modRefresh" style="@style/StudioAction" android:text="@string/refresh_mods"/>
         <TextView android:id="@+id/modCount" style="@style/StudioStatus" android:layout_width="wrap_content" android:layout_marginStart="10dp" />
     </LinearLayout>
     <TextView android:id="@+id/modFeedback" style="@style/StudioStatus" android:visibility="gone"

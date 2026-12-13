@@ -20,9 +20,11 @@ Build the pinned ARM64 agent following [the source and patch notes](../web/READM
 
 ## Manage Game
 
-The catalog in [mod-catalog.json](../app/src/main/assets/mod-catalog.json) pins the individual mod downloads. Only add a mod after checking the package ID if present, game build, loader, release digest, native libraries and required dependencies. The MBF agent resolves dependencies during installation. Its automatic pack installs use the QMOD dependency resolver, separately from individual catalog downloads.
+The app fetches the [BSQMods feed for 1.40.8_7379](https://mods.bsquest.xyz/1.40.8_7379.json) in the background at launch. **Add Mods** shows the latest eligible Scotland2 version per mod. It excludes core mods, libraries, known crash candidates and releases without a checksum. Covers load over HTTPS as needed. If the feed is unavailable, the app shows the last good list from its cache. Use **Refresh** to retry. Import Files works without the feed.
 
-Run `python scripts/check-quest-catalog.py <archive-folder>` against cached archives named `<id>.qmod` to repeat the integrity and architecture checks.
+The app downloads a QMOD when you install it. It checks the feed's SHA-1. If that differs, it requires GitHub's SHA-256 for the exact release asset. It also checks the archive manifest against the selected mod ID, version, game build and loader. The MBF agent resolves dependencies. Automatic setup uses a separate recommendation manifest so changes to the browser never change the default selection.
+
+Run `python scripts/check-quest-catalog.py <archive-folder>` to compare local QMODs against the feed and check their ARM64 libraries.
 
 BeatSaver map cards offer Details and Install. Use the sort menu below the library tabs for Latest, Relevance, Curated or Random. Maps also support Rating and Duration. The arrow reverses the order or shows another selection in Random mode. Name sorts only the current page. Downloading a playlist also installs its missing songs. Pause after a track or retry to continue. Import Files copies local playlist files without fetching songs. [BeatMods](https://beatmods.com/assets?type=saber_whacker%2Cwall_box%2Cnote_cyoob) search lists Quest sabers, notes and walls. Import compatible Quest models using the file picker. Removing a library item moves it into a unique folder under `/sdcard/MBFTools/Removed`.
 

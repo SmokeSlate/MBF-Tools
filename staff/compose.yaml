@@ -6,7 +6,7 @@ services:
     environment:
       DENO_DIR: /tmp/cache
       DENO_NO_UPDATE_CHECK: "1"
-    command: ["run", "--unstable-kv", "--allow-net=0.0.0.0:8080,bsm-api.sm0ke.org:443,chat.mbf.tools:443", "--allow-read=/srv/public,/data,/run/secrets/discord-plan", "--allow-write=/data", "/srv/main.mjs"]
+    command: ["run", "--unstable-kv", "--allow-net=0.0.0.0:8080,bsm-api.sm0ke.org:443,chat.mbf.tools:443,mods.bsquest.xyz:443", "--allow-read=/srv/public,/data,/run/secrets/discord-plan", "--allow-write=/data", "/srv/main.mjs"]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

@@ -169,18 +169,3 @@ private fun sizeLabel(bytes: Long) = when {
     bytes < 1_000_000 -> "${(bytes + 999) / 1000} KB"
     else -> "%.1f MB".format(java.util.Locale.ROOT, bytes / 1_000_000.0)
 }
-
-internal data class ModListing(val id: String, val name: String, val version: String, val author: String,
-                               val description: String, val recommended: Boolean, val facts: Map<String,String>) {
-    fun matches(query: String) = listOf(name, author, id, description).any { it.contains(query.trim(), true) }
-
-    companion object {
-        fun from(entry: JSONObject): ModListing {
-            val id = entry.getString("id")
-            return ModListing(id, entry.getString("name"), entry.getString("version"), entry.clean("author"),
-                entry.clean("description"), targetPack.mods.any { it.id == id },
-                facts("Beat Saber" to "1.40.8", "Version" to entry.getString("version"),
-                    "Download" to sizeLabel(entry.optLong("size")), "Dependencies" to entry.strings("dependencies")))
-        }
-    }
-}

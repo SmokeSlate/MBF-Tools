@@ -86,11 +86,81 @@ class QuestCatalogTest {
         assertEquals("29:18",QuestCatalog.playlist(entry).facts["Duration"])
     }
 
-    @Test fun modSearchIncludesAuthorDescriptionAndId() {
-        val listing = ModListing.from(JSONObject().put("id","abc").put("version","1.0").put("name","Mods")
-            .put("author","Alice").put("description","Quick search").put("dependencies", JSONArray().put("bsml")))
+    private fun mod(id: String, version: String) = JSONObject()
+        .put("id", id).put("name", "Mods").put("version", version)
+        .put("author", "Alice").put("description", "Quick search").put("modloader", "Scotland2")
+        .put("download", "https://github.com/example/mod/releases/download/v$version/mod.qmod?R2")
+        .put("hash", "a".repeat(40)).put("cover", "http://mods.bsquest.xyz/covers/" + "a".repeat(40) + ".png")
+
+    @Test fun latestCompatibleReleaseAndSecureCover() {
+        val versions = JSONObject()
+        for (v in listOf("1.2.9", "1.2.10", "1.2.3")) versions.put(v,mod("abc",v))
+        versions.put("2.0.0",mod("abc","2.0.0").put("hash",JSONObject.NULL))
+        versions.put("3.0.0",mod("abc","3.0.0").put("modloader","QuestLoader"))
+        val listing = LiveMods.parse(JSONObject().put("abc",versions).toString().toByteArray()).getValue("abc")
+        assertEquals("1.2.10",listing.version)
+        assertEquals("https://mods.bsquest.xyz/covers/" + "a".repeat(40) + ".png",listing.cover)
         for (term in listOf(" abc ", "alice", "QUICK", "mods")) assertEquals(true,listing.matches(term))
         assertEquals(false,listing.matches("unknown"))
-        assertEquals("bsml",listing.facts["Dependencies"])
+    }
+
+    @Test fun rejectsMismatchesAndBlockedModsWithoutLosingGoodRows() {
+        val feed = JSONObject()
+        fun add(id: String, item: JSONObject = mod(id,"1.0.0")) {
+            feed.put(id,JSONObject().put("1.0.0",item))
+        }
+        for (id in listOf("songcore","chroma","replay","NoodleExtensions",PACK_ID)) add(id)
+        add("wrong",mod("other","1.0.0"))
+        add("unsafe",mod("unsafe","1.0.0").put("download","https://github.com@other.example/mod.qmod"))
+        add("dependency",mod("dependency","1.0.0").put("dependencies",JSONArray().put(JSONObject().put("id","chroma"))))
+        add("lib",mod("lib","1.0.0").put("isLibrary",true))
+        add("qounters++",mod("qounters++","1.0.0").put("cover","https://other.example/image.png"))
+        val entries = LiveMods.parse(feed.toString().toByteArray())
+        assertEquals(setOf("qounters++"),entries.keys)
+        assertEquals("",entries.values.single().cover)
+        kotlin.test.assertFails { LiveMods.parse("{}".toByteArray()) }
+    }
+
+    @Test fun failedRefreshKeepsLastGoodListAcrossLaunches() {
+        val file = java.io.File.createTempFile("bsqmods", ".json")
+        try {
+            val versions = JSONObject().put("1.0.0",mod("demo","1.0.0"))
+            val bytes = JSONObject().put("demo",versions).toString().toByteArray()
+            assertEquals(emptyMap<String, ModListing>(),LiveMods.refreshCatalog(file,null) { error("Offline") }.items)
+            val first = LiveMods.refreshCatalog(file,null) { bytes }
+            assertEquals(false,first.cached)
+            assertEquals(setOf("demo"),first.items.keys)
+            val saved = first.copy(cached=true)
+            assertEquals(saved,LiveMods.refreshCatalog(file,first) { "{}".toByteArray() })
+            assertEquals(saved,LiveMods.refreshCatalog(file,null) { error("Offline") })
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun checksArchiveAgainstReleaseBeforeImport() {
+        val meta = mod("demo","1.0.0").put("packageVersion",TARGET)
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use {
+            it.putNextEntry(java.util.zip.ZipEntry("mod.json"))
+            it.write(meta.toString().toByteArray())
+        }
+        val bytes = output.toByteArray()
+        meta.put("hash",digest(bytes,"SHA-1"))
+        val feed = JSONObject().put("demo",JSONObject().put("1.0.0",meta))
+        val listing = LiveMods.parse(feed.toString().toByteArray()).getValue("demo")
+        listing.verify(bytes) { error("Matching feed hash should skip release lookup") }
+        val asset = JSONObject().put("browser_download_url",listing.url.substringBefore('?')).put("digest","sha256:"+digest(bytes))
+        val release = JSONObject().put("assets",JSONArray().put(asset))
+        val stale = listing.copy(hash="0".repeat(40))
+        stale.verify(bytes) { url ->
+            assertEquals("https://api.github.com/repos/example/mod/releases/tags/v1.0.0",url)
+            release
+        }
+        kotlin.test.assertFails { listing.verify(bytes + 1.toByte()) { release } }
+        asset.put("browser_download_url","https://github.com/example/other")
+        kotlin.test.assertFails { stale.verify(bytes) { release } }
+        kotlin.test.assertFails { listing.copy(id="other").verify(bytes) { release } }
+        kotlin.test.assertFails { listing.copy(version="1.0.1").verify(bytes) { release } }
     }
 }

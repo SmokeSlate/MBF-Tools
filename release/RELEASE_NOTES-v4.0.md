@@ -8,7 +8,8 @@ Choose **Mod Beat Saber** to install the recommended mods for Beat Saber 1.40.8_
 
 ## Manage Game
 
-- Browse and install mods, import local files and find Quest models on BeatMods.
+- Browse the latest compatible releases from BSQMods. The app refreshes the list at launch and keeps the last successful list for offline browsing. Select **Refresh** in **Add Mods** to check again.
+- Install mods, import local files and find Quest models on BeatMods.
 - Search and sort BeatSaver maps and playlists. Downloading a playlist installs its missing songs. You can pause after a song and resume later.
 
 ## Support and updates

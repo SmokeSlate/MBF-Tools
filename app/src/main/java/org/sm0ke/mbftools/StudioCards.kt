@@ -1,5 +1,6 @@
 package org.sm0ke.mbftools
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,11 +11,41 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
+import androidx.activity.ComponentActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+internal object ModCovers {
+    private val queue = Semaphore(4)
+    private val cache = object : android.util.LruCache<String, Bitmap>(10_000_000) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
+
+    suspend fun get(host: ComponentActivity, id: String, visible: () -> Boolean): Bitmap? {
+        val url = withContext(Dispatchers.IO) {
+            LiveMods.load(host.applicationContext).items[id]?.cover
+        }?.takeIf { it.isNotEmpty() } ?: return null
+        return queue.withPermit {
+            if (!visible()) return@withPermit null
+            cache.get(url) ?: withContext(Dispatchers.IO) {
+                runCatching { decodeCover(questDownload(url, 3_000_000), 256) }.getOrNull()
+            }?.also { cache.put(url, it) }
+        }
+    }
+}
+
+private fun decodeCover(bytes: ByteArray, maxEdge: Int): Bitmap? {
+    val opt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opt)
+    check(opt.outWidth in 1..8192 && opt.outHeight in 1..8192)
+    opt.inJustDecodeBounds = false
+    opt.inSampleSize = 1
+    while (maxOf(opt.outWidth, opt.outHeight) / opt.inSampleSize > maxEdge) opt.inSampleSize *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opt)
+}
 
 internal class StudioCards(private val host: QuestActivity) {
     private fun px(value: Int) = (value * host.resources.displayMetrics.density).toInt()
@@ -81,22 +112,29 @@ internal class StudioCards(private val host: QuestActivity) {
         if (items.isEmpty()) label(parent,"No matches found.")
     }
 
-    private fun modArtwork(box: LinearLayout, name: String) {
-        val key = "mod_" + name.lowercase().replace(Regex("[^a-z0-9]"), "")
-        val id = host.resources.getIdentifier(key, "drawable", host.packageName)
-        val icon = if (id != 0) ImageView(host).apply {
-            setImageResource(id)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        } else TextView(host).apply {
+    private fun modArtwork(box: LinearLayout, id: String, name: String) {
+        val icon = android.widget.FrameLayout(host).apply {
+            setBackgroundResource(R.drawable.studio_tile)
+            clipToOutline = true
+        }
+        val initials = TextView(host).apply {
             text = name.filter { it.isUpperCase() }.take(2).ifBlank { name.take(2).uppercase() }
             textSize = 21f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(Color.parseColor("#80F0D2"))
             gravity = Gravity.CENTER
         }
-        icon.setBackgroundResource(R.drawable.studio_tile)
-        icon.clipToOutline = true
+        icon.addView(initials)
         box.addView(icon, LinearLayout.LayoutParams(px(66),px(60)).apply { marginEnd = px(9) })
+        host.lifecycleScope.launch {
+            val bitmap = ModCovers.get(host, id) { icon.isAttachedToWindow } ?: return@launch
+            if (!icon.isAttachedToWindow) return@launch
+            icon.removeAllViews()
+            icon.addView(ImageView(host).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(bitmap)
+            })
+        }
     }
 
     fun installButton(parent: LinearLayout, installed: Boolean, click: (Button) -> Unit) =
@@ -136,7 +174,7 @@ internal class StudioCards(private val host: QuestActivity) {
         box.setBackgroundResource(R.drawable.studio_panel)
         box.setPadding(px(16),px(14),px(16),px(12))
         val header = row(box)
-        modArtwork(header,mod.name)
+        modArtwork(header,mod.id,mod.name)
         val title = column(header)
         label(title,mod.name,17,true,"#F4F6FF",1)
         label(title,mod.author,14,lines=1)
@@ -148,12 +186,12 @@ internal class StudioCards(private val host: QuestActivity) {
         installButton(footer,installed,onInstall)
     }
 
-    fun mod(box: LinearLayout, name: String, version: String, enabled: Boolean, onTap: ()->Unit) {
+    fun mod(box: LinearLayout, id: String, name: String, version: String, enabled: Boolean, onTap: ()->Unit) {
         box.orientation=LinearLayout.HORIZONTAL
         box.gravity=Gravity.CENTER_VERTICAL
         box.setPadding(px(12),px(11),px(12),px(11))
         box.setBackgroundResource(R.drawable.studio_panel)
-        modArtwork(box,name)
+        modArtwork(box,id,name)
         val info=column(box)
         label(info,name,16,true,"#F4F6FF",1)
         label(info,version,14,lines=1)
@@ -224,14 +262,7 @@ internal class StudioCards(private val host: QuestActivity) {
                 if (box.parent == null) return@launch
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        val bytes=questDownload(item.cover,12000000)
-                        val opt=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-                        BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)
-                        check(opt.outWidth in 1..8192 && opt.outHeight in 1..8192)
-                        opt.inJustDecodeBounds=false
-                        opt.inSampleSize=1
-                        while (maxOf(opt.outWidth,opt.outHeight)/opt.inSampleSize>640) opt.inSampleSize*=2
-                        BitmapFactory.decodeByteArray(bytes,0,bytes.size,opt)
+                        decodeCover(questDownload(item.cover, 12_000_000), 640)
                     }.getOrNull()
                 }
             }

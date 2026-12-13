@@ -23,4 +23,5 @@
     <string name="sort_up">↑</string>
     <string name="sort_down">↓</string>
     <string name="sort_again">↻</string>
+    <string name="refresh_mods">Refresh</string>
 </resources>

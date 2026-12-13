@@ -97,8 +97,10 @@ internal class CatalogPages(
         val feedback = page.findViewById<TextView>(R.id.modFeedback)
         val importFiles = page.findViewById<Button>(R.id.modImport)
         val up = page.findViewById<Button>(R.id.catalogBack)
-        val mods = host.modCatalog().filter { it.getString("id") !in QuestAgent.CORE_IDS }
-            .map(ModListing::from)
+        val refresh = page.findViewById<Button>(R.id.modRefresh)
+        var mods: Collection<ModListing> = emptyList()
+        var loading = true
+        var cached = false
         val columns = (host.resources.configuration.screenWidthDp / 340).coerceIn(1, 3)
         val justAdded = mutableSetOf<String>()
         var filter = Filter.All
@@ -124,15 +126,21 @@ internal class CatalogPages(
                 view.setBackgroundResource(if (selected) R.drawable.studio_selected else 0)
                 (view as Button).setTextColor(Color.parseColor(if (selected) "#80F0D2" else "#ACB9CE"))
             }
-            count.text = if (ids == null) "Install status unavailable" else "${results.size} of ${mods.size}  ·  1.40.8"
+            if (loading || mods.isEmpty()) {
+                grid.removeAllViews()
+                count.text = if (loading) "Loading mods…" else "Mods unavailable"
+                if (!loading) cards.label(grid, "Check your connection and tap Refresh. You can still import local files.")
+                return
+            }
+            count.text = if (cached) "Saved list · " + results.size else if (ids == null) "Install status unavailable" else "${results.size} of ${mods.size}  ·  1.40.8"
             cards.grid(grid, results, columns) { box, mod ->
                 cards.listing(box, mod, ids?.contains(mod.id) == true || mod.id in justAdded) { button ->
                     if (installing) return@listing
-                    val enabled = (listOf(importFiles, up, search) + filters.children +
+                    val enabled = (listOf(importFiles, up, search, refresh) + filters.children +
                         grid.allViews.filterIsInstance<Button>()).filter { it.isEnabled }
                     enabled.forEach { it.isEnabled = false }
                     start(button, feedback, "Installing ${mod.name}…", {
-                        addMod(mod.id)
+                        addMod(mod.id, mod)
                         "${mod.name} installed and enabled. Restart Beat Saber."
                     }) { success ->
                         enabled.forEach { it.isEnabled = true }
@@ -160,7 +168,21 @@ internal class CatalogPages(
         }
         importFiles.setOnClickListener { pop(); chooseFiles() }
         search.doAfterTextChanged { scroll.scrollTo(0, 0); render() }
-        render()
+        fun load(force: Boolean) {
+            loading = true
+            refresh.isEnabled = false
+            render()
+            trackJob = host.lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) { LiveMods.load(host.applicationContext, force) }
+                mods = result.items.values
+                cached = result.cached
+                loading = false
+                refresh.isEnabled = true
+                render()
+            }
+        }
+        refresh.setOnClickListener { if (!installing) load(true) }
+        load(false)
     }
 
     fun forgetMaps() = addedMaps.clear()
