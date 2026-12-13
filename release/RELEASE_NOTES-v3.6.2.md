@@ -30,6 +30,6 @@ The source is now licensed under the GNU Affero General Public License v3.0.
 ## Deployment note
 
 Before deploying the Worker, configure `ADMIN_PASSWORD_HASH` and
-`ADMIN_SESSION_SECRET` as described in `api/README.md`. Rotate the admin password
+`ADMIN_SESSION_SECRET` as described in [the logs Worker guide](https://github.com/SmokeSlate/MBF-Services/tree/main/logs). Rotate the admin password
 when deploying this release because the previous password hash was present in
 repository history.

@@ -34,12 +34,10 @@ keystore/*.jks
 release/*.apk
 release/*.sha256
 
-
-api/node_modules
-api/node_modules/**
-
-# Wrangler local state and dry-run output
-api/.wrangler*/
+# Local dependency caches and Worker state from older checkouts
+node_modules/
+.wrangler*/
+.clasp.json
 
 # Tooling scratch
 .playwright-mcp/

@@ -53,4 +53,4 @@ Staff sign into [the staff workspace](https://staff.mbf.tools) with their chat a
 
 The player decides which steps to run. Choose **Screenshot** or **Video** in the app or in a support plan. Look at what you want to capture, hold the Meta button and tap the right trigger for a screenshot. For a video, hold Meta and long-press the trigger, then repeat to stop. With wireless debugging connected, the app attaches the next new capture to the draft. Review or remove it before tapping Send. Use **Attach** to choose a saved file manually. The staff workspace has no remote shell. The standalone on-device ADB shell is under Advanced.
 
-The Android client reads staff plans from staff.mbf.tools and older plan links from the configured logs Worker. See [staff deployment](../staff/README.md).
+The Android client reads staff plans from staff.mbf.tools and older plan links from the configured logs Worker. See [staff deployment](https://github.com/SmokeSlate/MBF-Services/tree/main/staff).

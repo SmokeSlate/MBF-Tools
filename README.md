@@ -69,11 +69,11 @@ builds only require `.\build-release.ps1` after that setup is complete.
 | Layer | Technology |
 |---|---|
 | Android app | Kotlin, XML layouts, View Binding |
-| Backend | Cloudflare Worker (`/api`) |
+| Logs, player chat and staff dashboard | [MBF-Services](https://github.com/SmokeSlate/MBF-Services) |
 | ADB bridge | Upstream MBF native binary |
 | WebView target | Live MBF web app (external) |
 
-The guided flow starts in `GuideActivity`. `QuestActivity` handles game management, support and advanced settings. `QuestAgent` runs setup over ADB. `BrowserActivity` hosts manual MBF and `SupportChatActivity` hosts player chat. The [staff workspace](staff/README.md) runs separately.
+The guided flow starts in `GuideActivity`. `QuestActivity` handles game management, support and advanced settings. `QuestAgent` runs setup over ADB. `BrowserActivity` hosts manual MBF and `SupportChatActivity` hosts player chat. The [staff workspace](https://staff.mbf.tools) runs separately.
 
 ---
 
