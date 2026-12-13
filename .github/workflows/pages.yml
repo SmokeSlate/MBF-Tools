@@ -5,20 +5,26 @@ on:
     branches: [main]
     paths:
       - docs/**
+      - scripts/build-site.py
+      - scripts/test-build-site.py
       - web/**
       - .github/workflows/pages.yml
   pull_request:
     paths:
       - docs/**
+      - scripts/build-site.py
+      - scripts/test-build-site.py
       - web/**
       - .github/workflows/pages.yml
+  release:
+    types: [published, edited, deleted, unpublished]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.event_name == 'release' && 'refs/heads/main' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -33,13 +39,12 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && github.sha || 'main' }}
           persist-credentials: false
 
-      - name: Check out beta download page
-        uses: actions/checkout@v4
-        with:
-          ref: beta
-          path: beta-source
-          sparse-checkout: docs/beta
-          sparse-checkout-cone-mode: false
+      - name: Build static download pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/test-build-site.py
+          python3 scripts/build-site.py site
 
       - name: Check out bridge-aware MBF
         uses: actions/checkout@v4
@@ -139,10 +144,6 @@ jobs:
       - name: Assemble Pages artifact
         run: |
           mkdir -p site/mbf
-          cp -R docs/. site/
-          test -f beta-source/docs/beta/index.html
-          mkdir -p site/beta
-          cp -R beta-source/docs/beta/. site/beta/
           cp -R mbf-source/mbf-site/dist/. site/mbf/
 
       - name: Upload Pages artifact
@@ -152,7 +153,7 @@ jobs:
 
   deploy:
     # PR validation and beta-branch dispatches must never deploy.
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.ref == 'refs/heads/main' && github.event_name != 'pull_request')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
