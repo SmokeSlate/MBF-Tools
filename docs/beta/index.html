@@ -9,24 +9,240 @@
   <link rel="icon" href="../assets/icon.png">
   <link rel="stylesheet" href="../site.css">
 </head>
-<body class="beta">
+<body class="archive">
   <header>
-    <a href="../"><img class="brand" src="../assets/brand.webp" alt="MBF Tools home"></a>
-    <a href="../">Stable download</a>
+    <a href="../index.html"><img class="brand" src="../assets/brand.webp" alt="MBF Tools home"></a>
+    <a href="../index.html">Stable download</a>
   </header>
   <main>
     <section>
       <p class="label">Meta Quest</p>
       <h1>MBF Tools Beta</h1>
       <p>Try upcoming changes before they reach the stable release. Beta builds can have bugs. Back up your data first.</p>
-      <div class="actions"><!-- download --></div>
+      <div class="actions"><!-- download --><a class="button" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.6.4-beta.1/MBF-Tools-and-Setup-v3.6.4-beta.1-release.apk">Download beta APK</a><span class="version">3.6.4-beta.1 · 14.6 MB</span><!-- /download --></div>
       <p>Open the APK in Files to update MBF Tools. If Android rejects the update, keep your current installation and <a href="https://github.com/SmokeSlate/MBF-Tools/issues">report the error</a>.</p>
       <p>The beta checks for beta updates. To return to stable without uninstalling and losing app data, wait for a newer stable version.</p>
     </section>
     <section>
       <h2>Beta releases</h2>
-      <p><a href="https://github.com/SmokeSlate/MBF-Tools/releases">All releases on GitHub</a></p>
+      <a class="button secondary" href="../releases/index.html">All stable releases</a>
       <!-- releases -->
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.6.4-beta.1</h3><time>2026-11-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.6.4-beta.1/MBF-Tools-and-Setup-v3.6.4-beta.1-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>MBF Tools 3.6.4-beta.1</b>
+
+Preview build combining PRs #21–27 from the beta branch.
+
+<b>Android changes</b>
+- Recover stale ADB endpoints, revisit setup safely, and prevent overlapping setup actions.
+- Refresh recommended mod packs after a Beat Saber downgrade.
+- Keep the newest unique diagnostic log sessions.
+- Enable a separate beta update channel with correct beta version ordering. Stable installations remain on the stable channel.
+
+<b>Repository changes included</b>
+- Current Worker URLs in the support bot, safer release-note links, and a reliable release-build failure guard.
+- API validation, redirect, sorting, and atomic follow-up rate-limit fixes. These backend changes require a separate Worker deployment; inclusion in this APK does not deploy the backend.
+
+<b>Installation</b>
+Install over the existing MBF Tools installation. Do not uninstall if Android rejects the update; report the error instead. Future beta APKs must use the same signing lineage and a higher Android versionCode. Returning to an older stable build may require uninstalling and losing app data.
+
+Version: 3.6.4-beta.1 (Android versionCode 47).
+Source commit: 36bf28913ce08b108c4ce0953886b8218982eacb.
+CI passed release unit tests, Android lint, release build, Worker checks, Windows release-wrapper tests, and download-page tests. Physical headset installation and beta-to-beta update installation have not been verified.
+
+Download page: https://mbf.tools/beta/
+Verify the APK against the accompanying SHA-256 checksum before installation.</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.6.4-beta.1">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.8</h3><time>2026-06-05</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.8/app-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes">Beta 3.5.8
+
+Fixes the 1.40.8 recommended mod pack import failure. The bundled qmod manifest now uses valid semver and imports cleanly through MBF, allowing MBF to install the recommended mods and their dependencies.
+
+Validation:
+- ./gradlew.bat test
+- ./gradlew.bat assembleDebug
+- ./gradlew.bat assembleRelease --rerun-tasks
+- On-device MBF agent import of the corrected qmod
+- On-device SetModsEnabled run showing dependency installation completed with failures: null</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.8">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.7</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.7/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.7 beta</b>
+
+<b>Recommended modpack upload</b>
+- Bundled the provided <code>mods.qmod</code> for Beat Saber <code>1.40.8_7379</code> directly into the app.
+- Changed the recommended-mod install flow for that version to upload the bundled qmod into MBF instead of trying to click every mod card individually.
+- The upload path now tries MBF file inputs first and falls back to synthetic drag/drop dispatch when the upload UI is exposed that way.
+- Added upload-specific logging so shared logs show whether MBF exposed a file input, accepted a synthetic drop, or never exposed an upload target.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.7</code> (<code>versionCode 41</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.7-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.7">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.6</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.6/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.6 beta</b>
+
+<b>Recommended mod install fix</b>
+- Updated the in-app recommended-mod installer to switch into MBF&#x27;s <code>Add Mods</code> view before attempting any installs.
+- Added retries that re-open <code>Add Mods</code> during the run so installs do not stall if the prompt appears while MBF is still on <code>Your Mods</code>.
+- Broadened card matching to use both the recommended mod display name and its mod id aliases.
+- Added more specific install logs for <code>no cards</code>, <code>no matching card</code>, and <code>no install button</code> cases.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.6</code> (<code>versionCode 40</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.6-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.6">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.4</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.4/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.4 beta</b>
+
+<b>Recommended pack matching</b>
+- Relaxed recommended-pack version matching so the 1.40.8 pack can resolve even when the runtime reports equivalent tag variants instead of only the exact <code>1.40.8_7379</code> string.
+- Added a fallback lookup by Beat Saber version name when only one recommended pack exists for that version family.
+
+<b>Launch diagnostics</b>
+- Added launch-time logs in Home, Guide, and Advanced so shared logs now show the exact Beat Saber version tag passed into the in-app MBF browser.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.4</code> (<code>versionCode 39</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.4-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.4">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.3</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.3/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.3 beta</b>
+
+<b>Recommended mods diagnostics</b>
+- Added detailed logging for Beat Saber version resolution, recommended-pack lookup, prompt gating, browser observer injection, and MBF ready-state callbacks.
+- Added observer-side logs from the MBF WebView so shared logs show whether the page exposed mod cards, install buttons, or the <code>Your Mods</code> / <code>Add Mods</code> tabs.
+- Added install-script logs for each recommended mod queue attempt and a final queued count summary.
+
+<b>Manual fallback in the browser</b>
+- Added a <code>Rec Mods</code> button to the browser toolbar during MBF launches.
+- The toolbar button opens the recommended-mod pack dialog even if the automatic popup did not appear.
+- If no pack is mapped for the resolved Beat Saber version, the button now reports that clearly instead of failing silently.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.3</code> (<code>versionCode 38</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.3-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.3">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.2</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.2/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.2 beta</b>
+
+<b>Recommended mods prompt fix</b>
+- Switched recommended-pack prompt tracking from version-only to a pack fingerprint so updated packs can prompt again.
+- Delayed marking the pack as handled until the user explicitly chooses <code>Install</code> or <code>Skip</code>.
+- Broadened MBF ready-state detection to trigger from the actual mod UI, including mod cards, install buttons, and the <code>Your Mods</code> / <code>Add Mods</code> tabs.
+
+<b>Recommended pack data</b>
+- Kept the <code>1.40.8_7379</code> pack mapped to the provided manifest-derived mod list.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.2</code> (<code>versionCode 37</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.2-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.2">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5.1</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5.1/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5.1 beta</b>
+
+<b>Recommended pack updates</b>
+- Replaced the <code>1.40.8_7379</code> recommended mod pack with the contents from the provided pack manifest.
+- Kept installation flowing through MBF so dependency handling remains upstream.
+
+<b>Branding</b>
+- Switched the main menu back to the square MBF Tools logo.
+
+<b>Release metadata</b>
+- Bumped the app version to <code>3.5.1</code> (<code>versionCode 36</code>).
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleDebug assembleRelease</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.5.1-beta.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5.1">View on GitHub</a>
+  </details>
+</article>
+<!-- /releases -->
     </section>
   </main>
 </body>

@@ -26,7 +26,7 @@ See [setup, game management and support](docs/quest-one-click.md).
 ## Install (Quest headset)
 
 1. Open the Quest browser and go to **https://mbf.tools**.
-2. Tap **Download stable APK**.
+2. Tap **Download release APK**.
 3. Install via the Files app → package installer.
 4. Find **MBF Tools and Setup** under Unknown Sources.
 
@@ -34,7 +34,7 @@ See [setup, game management and support](docs/quest-one-click.md).
 
 ## Build the download site
 
-Run `python scripts/build-site.py build/site` with Python 3.9 or newer. Open `build/site/index.html` or `build/site/beta/index.html` to check the result. The build reads public GitHub releases once for both pages. Neither page needs JavaScript.
+Run `python scripts/build-site.py build/site` with Python 3.9 or newer. Open `build/site/index.html` to check the download, release archive and beta pages. The build refreshes all three pages using public GitHub releases. The checked-in HTML also works directly without a build or JavaScript.
 
 Pages rebuilds both channels from main when a release changes. The separate MBF web app under `/mbf/` still needs its own frontend build for the Android WebView.
 

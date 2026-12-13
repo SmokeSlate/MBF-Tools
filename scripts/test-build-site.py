@@ -29,14 +29,14 @@ class DownloadPages(unittest.TestCase):
         with TemporaryDirectory() as temp:
             out = Path(temp)
             site["build"](out, items)
-            pages = [(out / f).read_text(encoding="utf-8") for f in ("index.html", "beta/index.html")]
+            pages = [(out / f).read_text(encoding="utf-8") for f in ("index.html", "releases/index.html", "beta/index.html")]
             for page in pages:
                 self.assertNotIn("<script", page)
-                self.assertNotIn("<!-- download -->", page)
+                self.assertNotIn("<!-- download --><!-- /download -->", page)
             return pages
 
     def test_channels(self):
-        stable, beta = self.render([
+        stable, archive, beta = self.render([
             release("4.0.1-beta.2", True),
             release("4.0.1-beta.11", True, "unsigned.apk"),
             release("4.0.1-beta.10", True),
@@ -47,17 +47,38 @@ class DownloadPages(unittest.TestCase):
         self.assertNotIn("/download/4.0", stable)
         self.assertIn("/download/4.0.1-beta.10/", beta)
         self.assertNotIn("/download/3.6.3/", beta)
-        self.assertIn("&lt;script&gt;", stable)
+        self.assertIn("&lt;script&gt;", archive)
+        self.assertIn("/download/3.6.3/", archive)
+        self.assertNotIn("-beta.", archive)
+        self.assertNotIn("unsigned.apk", beta)
+        self.assertNotIn("debug.apk", archive)
 
     def test_missing_stable(self):
-        stable, beta = self.render([release("4.0.0-beta.1", True)])
+        stable, archive, beta = self.render([release("4.0.0-beta.1", True)])
         self.assertNotIn(".apk", stable)
-        self.assertIn("Check GitHub for stable builds", stable)
+        self.assertIn("Check GitHub for release builds", stable)
         self.assertIn("Download beta APK", beta)
+
+    def test_full_archives_and_legacy_beta_tags(self):
+        items = [release(f"3.{n}") for n in range(12)]
+        items += [release(f"2.{n}", True) for n in range(10)]
+        home, archive, beta = self.render(items)
+        self.assertIn('href="releases/index.html"', home)
+        self.assertIn('href="../beta/index.html"', archive)
+        self.assertEqual(archive.count("Download APK"), 12)
+        self.assertEqual(beta.count("Download APK"), 10)
+        self.assertIn("Download beta APK", beta)
+
+    def test_checked_in_pages(self):
+        docs = site["DOCS"]
+        home = (docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn("/latest/download/app-release.apk", home)
+        for path in ("releases/index.html", "beta/index.html"):
+            self.assertIn("Download APK", (docs / path).read_text(encoding="utf-8"))
 
     def test_empty(self):
         for page in self.render([]):
-            self.assertIn("Check GitHub", page)
+            self.assertTrue("Check GitHub" in page or "No releases yet." in page)
             self.assertNotIn(".apk", page)
 
 

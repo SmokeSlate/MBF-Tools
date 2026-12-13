@@ -60,11 +60,19 @@ li { padding-left: .45rem }
 li + li { margin-top: 1.3rem }
 li::marker, summary::marker { color: var(--mint); font-weight: bold }
 strong { color: white; display: block }
-.beta, #support, #releases { max-width: 840px; margin: auto }
-details { background: var(--panel); margin-top: .6rem; padding: 0 1.3rem; border-radius: 12px }
-details[open] { padding-bottom: 1.3rem }
+.archive, #support { max-width: 840px; margin: auto }
+.channels, .release-head { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center }
+.channels { margin: 1rem 0 1.4rem }
+.secondary { color: var(--mint); background: #242e41; padding: .6rem 1rem }
+.release { margin-top: 1rem; padding: 1.25rem; background: var(--panel); border-radius: 14px }
+.release-head { justify-content: space-between }
+.release h3 { margin: 0; overflow-wrap: anywhere }
+.release .button { padding: .55rem 1rem; font-size: .95rem }
+.archive h2 { margin-bottom: 1rem }
+.release time { display: block; margin-top: .25rem }
+.release summary { color: var(--mint); padding-bottom: 0 }
+.notes { margin-top: 1rem }
 summary { cursor: pointer; padding: 1rem 0; font-weight: bold }
-time { float: right; font-weight: 400 }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 1rem }
 footer { text-align: center }
 footer p { margin: .25rem }
@@ -79,5 +87,4 @@ footer p { margin: .25rem }
   header { justify-content: center }
   nav { gap: .9rem; justify-content: center }
   ol { padding: 1.2rem 1.2rem 1.2rem 2.4rem }
-  time { float: none; margin-left: .5rem }
 }
