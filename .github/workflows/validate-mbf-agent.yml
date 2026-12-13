@@ -2,7 +2,7 @@ name: Validate pinned MBF agent
 on:
   push:
     branches: [fix/reproducible-mbf-agent]
-    paths: [.github/workflows/validate-mbf-agent.yml]
+    paths: [.github/workflows/validate-mbf-agent.yml, web/mbf-agent-fixes.patch, web/mbf-frontend-webview.patch]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +14,10 @@ jobs:
       CARGO_TERM_COLOR: always
       SOURCE_DATE_EPOCH: '1792551600'
     steps:
+      - name: Check out MBF Tools agent patch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Check out official agent source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -21,6 +25,9 @@ jobs:
           ref: 8563ba7cdf6a237201030afbaaaa73615939220f
           path: agent-source
           persist-credentials: false
+      - name: Apply Quest agent fixes
+        working-directory: agent-source
+        run: git apply ../web/mbf-agent-fixes.patch
       - name: Check out bridge-aware frontend
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -29,6 +36,9 @@ jobs:
           path: frontend
           submodules: recursive
           persist-credentials: false
+      - name: Apply WebView compatibility fix
+        working-directory: frontend
+        run: git apply ../web/mbf-frontend-webview.patch
       - name: Set up exact upstream Rust version
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659
         with:
@@ -97,7 +107,7 @@ jobs:
           pathlib.Path("frontend/mbf-site/src/agent_manifest.ts").write_text(manifest)
           pathlib.Path("frontend/mbf-site/public/mbf-agent").write_bytes(data)
           PY
-      - name: Build unchanged bridge-aware frontend
+      - name: Build bridge-aware frontend
         working-directory: frontend
         run: |
           npm install --global pnpm@11.19.0
@@ -113,7 +123,7 @@ jobs:
             echo "Validation workflow commit: $GITHUB_SHA"
             rustc --version --verbose
             cargo --version
-            sha256sum agent-source/Cargo.lock agent-source/mbf-agent/libs/*
+            sha256sum web/mbf-agent-fixes.patch agent-source/Cargo.lock agent-source/mbf-agent/libs/*
           } > result/BUILD-PROVENANCE.txt
           cp agent-source/embedded.sha256 result/
       - name: Upload validation output only

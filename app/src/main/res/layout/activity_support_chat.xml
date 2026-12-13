@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="#0B0E16">
+    <include layout="@layout/studio_nav"/>
+    <ProgressBar android:id="@+id/chatProgress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="4dp" android:indeterminate="true" />
+    <LinearLayout android:id="@+id/draftBanner" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:background="@drawable/studio_panel" android:visibility="gone"
+        android:paddingStart="18dp" android:paddingEnd="12dp" android:paddingTop="6dp" android:paddingBottom="6dp">
+        <TextView android:id="@+id/draftStatus" style="@style/StudioBody" android:layout_width="0dp" android:layout_weight="1"/>
+        <Button android:id="@+id/cancelDraft" style="@style/StudioAction" android:text="@android:string/cancel" android:layout_marginStart="14dp"/>
+    </LinearLayout>
+    <WebView android:id="@+id/supportWeb" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:background="#0B0E16" />
+    <LinearLayout android:id="@+id/chatFailure" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:gravity="center" android:orientation="vertical" android:visibility="gone">
+        <TextView style="@style/PageNote" android:gravity="center" android:text="@string/chat_unavailable" />
+        <Button style="@style/ChatNav" android:id="@+id/chatRetry" android:text="@string/chat_retry"
+            android:background="@drawable/bg_button_secondary" />
+    </LinearLayout>
+</LinearLayout>

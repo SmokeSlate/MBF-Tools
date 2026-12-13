@@ -169,7 +169,8 @@ object BeatSaberVersionResolver {
                     return null
                 }
                 return VersionInfo(
-                        versionTag = "${normalizedName}_${versionCode}",
+                        versionTag = if (normalizedName == GuidedMbfAutomation.TARGET_VERSION_TAG)
+                                normalizedName else "${normalizedName}_${versionCode}",
                         versionName = normalizedName,
                         versionCode = versionCode
                 )

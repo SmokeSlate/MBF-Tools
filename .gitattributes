@@ -1,0 +1,2 @@
+# Empty context lines in unified diffs contain a required space.
+web/*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof

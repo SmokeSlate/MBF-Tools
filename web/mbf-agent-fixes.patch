@@ -1,0 +1,465 @@
+diff --git a/mbf-agent/src/handlers/import.rs b/mbf-agent/src/handlers/import.rs
+index 1d0ec6d..c16a803 100644
+--- a/mbf-agent/src/handlers/import.rs
++++ b/mbf-agent/src/handlers/import.rs
+@@ -1,4 +1,8 @@
+-use std::path::{Path, PathBuf};
++use std::{
++    io::ErrorKind,
++    path::{Component, Path, PathBuf},
++    time::{SystemTime, UNIX_EPOCH},
++};
+ 
+ use crate::{
+     downloads,
+@@ -181,30 +185,72 @@ fn attempt_song_import(from_path: PathBuf) -> Result<ImportResultType> {
+     let song_handle = std::fs::File::open(&from_path)?;
+     let mut zip = ZipFile::open(song_handle).context("Song was invalid ZIP file")?;
+ 
+-    if zip.contains_file("info.dat") || zip.contains_file("Info.dat") {
+-        let extract_path = Path::new(&PARAMETERS.custom_levels)
+-            .join(from_path.file_stem().expect("Must have file stem"));
++    if !zip.contains_file("info.dat") && !zip.contains_file("Info.dat") {
++        return Err(anyhow!("ZIP does not contain a root Info.dat"));
++    }
++
++    let custom_levels = Path::new(&PARAMETERS.custom_levels);
++    let destination = custom_levels.join(from_path.file_stem().context("Missing song file name")?);
++    let song_core = custom_levels.parent().context("Missing SongCore directory")?;
++    std::fs::create_dir_all(custom_levels).context("Creating the custom song directory")?;
++
++    // Keep in-progress files outside the library and on the same filesystem.
++    let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
++    let work = song_core.join(format!(".mbf-song-{}-{nonce}", std::process::id()));
++    std::fs::create_dir(&work).context("Creating the song import directory")?;
++    let staged = work.join("new");
++    let previous = work.join("previous");
+ 
+-        if extract_path.exists() {
+-            std::fs::remove_dir_all(&extract_path).context("Deleting existing song")?;
++    let result = extract_song(&mut zip, &staged)
++        .and_then(|()| publish_song(&staged, &destination, &previous));
++    if result.is_ok() || !previous.try_exists().unwrap_or(true) {
++        if let Err(error) = std::fs::remove_dir_all(&work) {
++            warn!("Unable to clean up song import directory {}: {error}", work.display());
+         }
++    }
++    result?;
++    drop(zip);
++    if let Err(error) = std::fs::remove_file(&from_path) {
++        warn!("Unable to delete the imported ZIP {}: {error}", from_path.display());
++    }
++    Ok(ImportResultType::ImportedSong)
++}
+ 
+-        std::fs::create_dir_all(&extract_path)?;
+-        let entry_names = zip
+-            .iter_entry_names()
+-            // TODO: This is not nice for performance
+-            .map(|s| s.to_string())
+-            .collect::<Vec<String>>();
+-        for entry_name in entry_names {
+-            zip.extract_file_to(&entry_name, extract_path.join(&entry_name))?;
++fn extract_song(zip: &mut ZipFile<std::fs::File>, staged: &Path) -> Result<()> {
++    let entries: Vec<_> = zip.iter_entry_names().map(str::to_owned).collect();
++    for entry in entries {
++        let relative = Path::new(&entry);
++        if entry.is_empty() || !relative.components().all(|part| matches!(part, Component::Normal(_))) {
++            return Err(anyhow!("Invalid relative song entry: {entry}"));
+         }
++        let path = staged.join(relative);
++        if entry.ends_with('/') {
++            std::fs::create_dir_all(&path).context("Creating the song asset directory")?;
++        } else {
++            std::fs::create_dir_all(path.parent().context("Missing song asset parent")?)
++                .context("Creating the song asset directory")?;
++            zip.extract_file_to(&entry, path).with_context(|| format!("Extracting song entry {entry}"))?;
++        }
++    }
++    Ok(())
++}
+ 
+-        drop(zip);
+-        std::fs::remove_file(from_path)?;
+-        Ok(ImportResultType::ImportedSong)
+-    } else {
+-        Err(anyhow!(
+-            "ZIP file was not a song; Unclear know how to import it"
+-        ))
++fn publish_song(staged: &Path, destination: &Path, previous: &Path) -> Result<()> {
++    let had_previous = match std::fs::rename(destination, previous) {
++        Ok(()) => true,
++        Err(error) if error.kind() == ErrorKind::NotFound => false,
++        Err(error) => return Err(error).context("Saving the existing song before replacement"),
++    };
++    if let Err(error) = std::fs::rename(staged, destination) {
++        if had_previous {
++            if let Err(restore_error) = std::fs::rename(previous, destination) {
++                return Err(error).with_context(|| format!(
++                    "Unable to publish the new song or restore the existing song ({restore_error}). The existing song is stored at {}",
++                    previous.display()
++                ));
++            }
++        }
++        return Err(error).context("Publishing the imported song");
+     }
++    Ok(())
+ }
+diff --git a/mbf-agent/src/handlers/patching.rs b/mbf-agent/src/handlers/patching.rs
+index b4e2585..44ca07d 100644
+--- a/mbf-agent/src/handlers/patching.rs
++++ b/mbf-agent/src/handlers/patching.rs
+@@ -1,6 +1,7 @@
+ //! Handles requests related to the patching of the game.
+ 
+ use std::path::Path;
++use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ use log::{info, warn};
+ 
+@@ -41,11 +42,16 @@ pub(super) fn handle_patch(
+         super::mod_status::get_app_info()?.ok_or(anyhow!("Cannot patch when app not installed"))?;
+     let res_cache = crate::load_res_cache()?;
+ 
++    let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
++    let work_dir = Path::new(&PARAMETERS.temp).join(format!(
++        "patch-{}-{}", now.as_nanos(), std::process::id()
++    ));
+     std::fs::create_dir_all(&PARAMETERS.temp)?;
++    std::fs::create_dir(&work_dir).context("Creating patch working directory")?;
+ 
+     // Either downgrade or just patch the current APK depending on the caller's choice.
+     let patching_result = patching::mod_beat_saber(
+-        Path::new(&PARAMETERS.temp),
++        &work_dir,
+         &app_info,
+         downgrade_to.clone(),
+         manifest_mod,
+@@ -55,11 +61,18 @@ pub(super) fn handle_patch(
+         &res_cache,
+     ).context("Modding the game");
+ 
+-    // No matter what, make sure that all temporary files are gone.
+-    std::fs::remove_dir_all(&PARAMETERS.temp)?;
++    let retain_patch_files = patching_result.as_ref().err()
++        .is_some_and(|error| error.is::<patching::PatchFilesRetained>());
++    if !retain_patch_files {
++        if let Err(error) = std::fs::remove_dir_all(&work_dir) {
++            warn!("Could not clean up {}: {error}", work_dir.display());
++        }
++    }
+     if let Some(splash_path) = vr_splash_path {
+-        std::fs::remove_file(splash_path)?;
+-    } // TODO add back once I fix the bugs
++        if let Err(error) = std::fs::remove_file(&splash_path) {
++            warn!("Could not clean up the temporary splash screen: {error}");
++        }
++    }
+ 
+     let removed_dlc = patching_result?;
+     patching::install_modloader().context("Installing external modloader")?;
+diff --git a/mbf-agent/src/mod_man/mod.rs b/mbf-agent/src/mod_man/mod.rs
+index 65d3990..c81327b 100644
+--- a/mbf-agent/src/mod_man/mod.rs
++++ b/mbf-agent/src/mod_man/mod.rs
+@@ -698,14 +698,16 @@ impl<'cache> ModManager<'cache> {
+                         }
+                         Some(installed) => installed,
+                     } {
+-                        // If dependency not installed, mod is installed only if the dependency is optional (i.e. non required)
+-                        return Ok(!dependency.required);
++                        if dependency.required {
++                            return Ok(false);
++                        }
+                     }   else if !dependency.version_range.matches(&dep_rc.borrow().manifest().version) { // If dependency is installed
+                         // If dependency not within required range needs fixing no matter if the dependency is required.
+                         return Ok(false);
+                     }
+                 }
+-                None => return Ok(!dependency.required), // If dependency not present, the mod is still installed if the dependency isn't required
++                None if dependency.required => return Ok(false),
++                None => (),
+             }
+         }
+ 
+diff --git a/mbf-agent/src/patching.rs b/mbf-agent/src/patching.rs
+index 12e4c17..6535253 100644
+--- a/mbf-agent/src/patching.rs
++++ b/mbf-agent/src/patching.rs
+@@ -1,12 +1,12 @@
+ use std::{
+-    ffi::OsStr, fs::{File, OpenOptions}, io::{Cursor, Read, Write}, path::{Path, PathBuf}, process::Command
++    ffi::OsStr, fs::{File, OpenOptions}, io::{Cursor, Read, Write}, path::{Path, PathBuf}, process::{Command, Output}
+ };
+ 
+ use crate::{
+     data_fix::fix_colour_schemes, downgrading, downloads, models::response::{AppInfo, InstallStatus, ModLoader}, parameters::PARAMETERS, ModTag
+ };
+ use mbf_axml::{self, AxmlWriter};
+-use anyhow::{Context, Result};
++use anyhow::{anyhow, Context, Result};
+ use log::{debug, info, warn};
+ use mbf_res_man::{
+     external_res,
+@@ -83,6 +83,7 @@ pub fn mod_beat_saber(
+     }
+ 
+     patch_and_reinstall(
++        Path::new(&app_info.path),
+         libunity_path,
+         &temp_apk_path,
+         obb_backups,
+@@ -125,6 +126,7 @@ pub fn kill_app() -> Result<()> {
+ }
+ 
+ fn patch_and_reinstall(
++    original_apk: &Path,
+     libunity_path: Option<PathBuf>,
+     temp_apk_path: &Path,
+     obb_paths: Vec<PathBuf>,
+@@ -159,11 +161,22 @@ fn patch_and_reinstall(
+         }
+     }
+ 
+-    reinstall_modded_app(&temp_apk_path).context("Reinstalling modded APK")?;
+-    std::fs::remove_file(temp_apk_path)?;
++    let work_dir = temp_apk_path.parent().context("Missing patch working directory")?;
++    reinstall_modded_app(temp_apk_path, original_apk, work_dir)
++        .context("Reinstalling modded APK")?;
+ 
+     info!("Restoring OBB files");
+-    restore_obb_files(Path::new(&PARAMETERS.obb_dir), obb_paths).context("Restoring OBB files")?;
++    restore_obb_files(Path::new(&PARAMETERS.obb_dir), &obb_paths)
++        .with_context(|| PatchFilesRetained(format!(
++            "The modded APK installed, but restoring its OBB failed. Patch files are in {}",
++            work_dir.display()
++        )))?;
++
++    // A failed SDK query or permission grant must never strand the APK without OBBs.
++    grant_storage_permission().with_context(|| PatchFilesRetained(format!(
++        "Game data restored but storage permission failed. Recovery files are in {}",
++        work_dir.display()
++    )))?;
+ 
+     // Player data is not restored back to the `files` directory as we cannot correctly set its permissions so that BS can access it.
+     // (which causes a black screen that can only be fixed by manually deleting the file)
+@@ -172,70 +185,152 @@ fn patch_and_reinstall(
+ }
+ 
+ pub fn backup_player_data() -> Result<()> {
+-    info!("Copying to {}", &PARAMETERS.aux_data_backup);
+-
+-    std::fs::create_dir_all(Path::new(&PARAMETERS.aux_data_backup).parent().unwrap())?;
+-    std::fs::copy(&PARAMETERS.player_data, &PARAMETERS.aux_data_backup)?;
+-
+-    if Path::new(&PARAMETERS.datakeeper_player_data).exists() {
+-        warn!("Did not backup PlayerData.dat to datakeeper folder as there was already a PlayerData.dat there.
+-            The player data is still safe in {}", &PARAMETERS.aux_data_backup);
+-    } else {
+-        info!("Copying to {}", &PARAMETERS.datakeeper_player_data);
+-        std::fs::create_dir_all(Path::new(&PARAMETERS.datakeeper_player_data).parent().unwrap())?;
+-        std::fs::copy(&PARAMETERS.player_data, &PARAMETERS.datakeeper_player_data)?;
++    let active = Path::new(&PARAMETERS.player_data);
++    let auxiliary = Path::new(&PARAMETERS.aux_data_backup);
++    let datakeeper = Path::new(&PARAMETERS.datakeeper_player_data);
++    std::fs::create_dir_all(auxiliary.parent().unwrap())?;
++    if auxiliary.try_exists()? && std::fs::read(active)? != std::fs::read(auxiliary)? {
++        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
++        let archive = auxiliary.with_file_name(format!("PlayerData.previous-{stamp}.dat"));
++        std::fs::copy(auxiliary, archive).context("Preserving previous player backup")?;
++    }
++    let staged_backup = auxiliary.with_extension("dat.mbf-tmp");
++    std::fs::copy(active, &staged_backup)?;
++    std::fs::rename(staged_backup, auxiliary)?;
++
++    // The one-click flow stages the player's selection. A fresh stock profile can
++    // be newer than years of progress, so never replace DataKeeper by timestamp.
++    if datakeeper.try_exists()? {
++        if std::fs::read(active)? != std::fs::read(datakeeper)? {
++            warn!("Keeping the separate DataKeeper save. The active save is backed up at {}", auxiliary.display());
++        }
++        return Ok(());
+     }
+ 
++    std::fs::create_dir_all(datakeeper.parent().unwrap())?;
++    let staged = datakeeper.with_extension("dat.mbf-tmp");
++    std::fs::copy(active, &staged).context("Staging the current save for DataKeeper")?;
++    std::fs::rename(staged, datakeeper).context("Publishing the current save for DataKeeper")?;
+     Ok(())
+ }
+ 
+-fn reinstall_modded_app(
+-    temp_apk_path: &Path
+-) -> Result<()> {
+-    info!("Reinstalling modded app");
+-    Command::new("pm")
+-        .args(["uninstall", &PARAMETERS.apk_id])
++// Errors with this context carry the location of files needed for manual recovery.
++#[derive(Debug)]
++pub(crate) struct PatchFilesRetained(String);
++
++impl std::fmt::Display for PatchFilesRetained {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        formatter.write_str(&self.0)
++    }
++}
++
++fn reinstall_modded_app(temp_apk_path: &Path, original_apk: &Path, work_dir: &Path) -> Result<()> {
++    let obb_dir = Path::new(&PARAMETERS.obb_dir);
++    let rollback_dir = work_dir.join("original");
++    let rollback_apk = rollback_dir.join("base.apk");
++    let rollback_obb_dir = rollback_dir.join("obbs");
++
++    // Stage the original signed APK and its assets before removing the package.
++    info!("Preparing the original APK and assets for recovery");
++    std::fs::create_dir_all(&rollback_obb_dir).context("Creating recovery directory")?;
++    std::fs::copy(original_apk, &rollback_apk).context("Saving the original APK for recovery")?;
++    let rollback_obbs = save_obbs(obb_dir, &rollback_obb_dir, true)
++        .context("Saving the original OBB files for recovery")?;
++    let package_listing = Command::new("pm")
++        .args(["list", "packages", "-i", &PARAMETERS.apk_id])
+         .output()
+-        .context("Uninstalling vanilla APK")?;
++        .context("Reading the original installer")?;
++    let package_listing = String::from_utf8_lossy(&package_listing.stdout);
++    let installer_prefix = format!("package:{} installer=", PARAMETERS.apk_id);
++    let original_installer = package_listing.lines()
++        .find_map(|line| line.trim().strip_prefix(&installer_prefix))
++        .filter(|installer| !installer.is_empty() && *installer != "null");
++
++    info!("Reinstalling modded app");
++    run_pm(&["uninstall", &PARAMETERS.apk_id]).with_context(|| PatchFilesRetained(format!(
++        "Uninstall did not complete cleanly. Recovery files are in {}", work_dir.display()
++    )))?;
+ 
+     let is_pico = get_android_device_manufacturer()
+         .map(|v| v.to_lowercase().contains("pico"))
+         .unwrap_or(false);
++    let modded_installer = is_pico.then_some("com.picovr.store");
++    if let Err(install_error) = install_apk(temp_apk_path, modded_installer) {
++        warn!("Android rejected the modded APK; restoring the original app");
++        let recovered = install_apk(&rollback_apk, original_installer)
++            .context("Reinstalling the original APK")
++            .and_then(|()| restore_obb_files(obb_dir, &rollback_obbs)
++                .context("Restoring original OBB files"));
++        return match recovered {
++            Ok(()) => Err(install_error.context("Installing modded APK failed. The original APK and OBB files were restored")),
++            Err(recovery_error) => Err(install_error.context(PatchFilesRetained(format!(
++                "Installing modded APK failed and restoring the original app also failed ({recovery_error:#}). Recovery files are in {}",
++                work_dir.display()
++            )))),
++        };
++    }
+ 
+-    if is_pico {
+-        Command::new("pm")
+-            .args([
+-                "install", 
+-                "-i", "com.picovr.store", // needed to display game icon in the app launcher
+-                &temp_apk_path.to_string_lossy()
+-            ])
+-            .output()
+-            .context("Installing modded APK")?;
++    Ok(())
++}
++
++fn grant_storage_permission() -> Result<()> {
++    info!("Granting external storage permission");
++    if get_android_sdk_version()? >= 30 {
++        let output = Command::new("appops")
++            .args(["set", "--uid", &PARAMETERS.apk_id, "MANAGE_EXTERNAL_STORAGE", "allow"])
++            .output().context("Invoking appops")?;
++        if !output.status.success() {
++            anyhow::bail!("appops failed ({}): {}", output.status, String::from_utf8_lossy(&output.stderr));
++        }
+     } else {
+-        Command::new("pm")
+-            .args(["install", &temp_apk_path.to_string_lossy()])
+-            .output()
+-            .context("Installing modded APK")?;
++        for permission in ["android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"] {
++            run_pm(&["grant", &PARAMETERS.apk_id, permission])?;
++        }
+     }
++    Ok(())
++}
+ 
+-    info!("Granting external storage permission");
+-    Command::new("appops")
+-        .args(["set", "--uid", &PARAMETERS.apk_id, "MANAGE_EXTERNAL_STORAGE", "allow"])
+-        .output()?;
+-
+-    // Android 10 and below needs extra permissions granted for external storage access (Quest 1)
+-    let sdk_version = get_android_sdk_version()?;
+-    if sdk_version < 30 {
+-        info!("Granting WRITE_EXTERNAL_STORAGE and READ_EXTERNAL_STORAGE (Quest 1)");
+-        Command::new("pm")
+-            .args(["grant", &PARAMETERS.apk_id, "android.permission.WRITE_EXTERNAL_STORAGE"])
+-            .output()?;
+-        Command::new("pm")
+-            .args(["grant", &PARAMETERS.apk_id, "android.permission.READ_EXTERNAL_STORAGE"])
+-            .output()?;    
++fn install_apk(apk: &Path, installer: Option<&str>) -> Result<()> {
++    let apk = apk.to_string_lossy();
++    let mut args = vec!["install"];
++    if let Some(installer) = installer {
++        args.extend(["-i", installer]);
+     }
++    args.push(&apk);
++    run_pm(&args)
++}
+ 
+-    Ok(())
++// Runs the Android package manager (`pm`) with the given arguments.
++// Unlike using `Command::output` directly, this gives an Err if `pm` exits with a failure status,
++// including what `pm` printed (e.g. `Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]`) in the error.
++fn run_pm(args: &[&str]) -> Result<()> {
++    let output: Output = Command::new("pm")
++        .args(args)
++        .output()
++        .with_context(|| format!("Invoking `pm {}`", args.join(" ")))?;
++
++    if output.status.success() {
++        return Ok(());
++    }
++
++    let stdout = String::from_utf8_lossy(&output.stdout);
++    let stderr = String::from_utf8_lossy(&output.stderr);
++    // For some failures (e.g. an APK that cannot be parsed), `pm` prints a whole Java stack trace.
++    // Keep the messages but drop the stack frames so that the error stays readable.
++    let pm_message = stdout
++        .lines()
++        .chain(stderr.lines())
++        .map(str::trim)
++        .filter(|line| !line.is_empty() && !line.starts_with("at ") && !line.starts_with("... "))
++        .collect::<Vec<_>>()
++        .join(" / ");
++
++    Err(anyhow!(
++        "`pm {}` failed ({}): {}",
++        args.join(" "),
++        output.status,
++        if pm_message.is_empty() { "no output" } else { &pm_message }
++    ))
+ }
+ 
+ fn save_libunity(
+@@ -276,16 +371,15 @@ fn save_obbs(obb_dir: &Path, obb_backups_path: &Path, include_dlc: bool) -> Resu
+ }
+ 
+ // Copies the contents of `obb_backups` back to `restore_dir`, creating it if it doesn't already exist.
+-fn restore_obb_files(restore_dir: &Path, obb_backups: Vec<PathBuf>) -> Result<()> {
++fn restore_obb_files(restore_dir: &Path, obb_backups: &[PathBuf]) -> Result<()> {
+     std::fs::create_dir_all(restore_dir)?;
+     for backup_path in obb_backups {
+         // Cannot use a `rename` since the mount points are different
+         info!("Restoring {:?}", backup_path);
+         std::fs::copy(
+-            &backup_path,
++            backup_path,
+             restore_dir.join(backup_path.file_name().unwrap()),
+         )?;
+-        std::fs::remove_file(backup_path)?;
+     }
+ 
+     Ok(())

@@ -16,6 +16,8 @@ import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -23,6 +25,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 
@@ -31,10 +37,24 @@ class BrowserActivity : ComponentActivity() {
     private lateinit var backButton: Button
     private lateinit var recommendedPackButton: Button
     private lateinit var titleView: TextView
+    private lateinit var guidedProgressPanel: LinearLayout
+    private lateinit var guidedProgressBar: ProgressBar
+    private lateinit var guidedProgressTitle: TextView
+    private lateinit var guidedProgressDetail: TextView
+    private lateinit var guidedProgressPercent: TextView
+    private lateinit var continueManuallyButton: Button
     private var recommendedPack: RecommendedModPack? = null
     private var beatSaberVersionTag: String? = null
+    private var initialBeatSaberVersionTag: String? = null
+    private var connectedDeviceName: String? = null
+    private var guidedAutomationEnabled = false
+    private var guidedAutomationStopped = false
+    private var guidedAutomationCompleted = false
+    private var guidedRecommendedPackRequested = false
+    private var guidedProgress = 0
     private var hasInjectedRecommendedPackObserver = false
     private var hasHandledRecommendedPackPrompt = false
+    private var resolvingRecommendedPack = false
     private var closeToHomeOnExit = false
     private var recommendedPackUiEnabled = false
     private var shouldAutoPromptRecommendedPack = false
@@ -59,8 +79,17 @@ class BrowserActivity : ComponentActivity() {
         backButton = findViewById(R.id.btnBrowserBack)
         recommendedPackButton = findViewById(R.id.btnBrowserRecommendedPack)
         titleView = findViewById(R.id.txtBrowserTitle)
+        guidedProgressPanel = findViewById(R.id.browserGuidedProgressPanel)
+        guidedProgressBar = findViewById(R.id.browserGuidedProgressBar)
+        guidedProgressTitle = findViewById(R.id.txtBrowserGuidedProgressTitle)
+        guidedProgressDetail = findViewById(R.id.txtBrowserGuidedProgressDetail)
+        guidedProgressPercent = findViewById(R.id.txtBrowserGuidedProgressPercent)
+        continueManuallyButton = findViewById(R.id.btnBrowserContinueManually)
         closeToHomeOnExit = intent.getBooleanExtra(EXTRA_CLOSE_TO_HOME_ON_EXIT, false)
         beatSaberVersionTag = intent.getStringExtra(EXTRA_BEAT_SABER_VERSION_TAG)
+        initialBeatSaberVersionTag = intent.getStringExtra(EXTRA_INITIAL_BEAT_SABER_VERSION_TAG)
+        connectedDeviceName = intent.getStringExtra(EXTRA_CONNECTED_DEVICE_NAME)
+        guidedAutomationEnabled = intent.getBooleanExtra(EXTRA_ENABLE_GUIDED_AUTOMATION, false)
         recommendedPackUiEnabled =
                 intent.getBooleanExtra(EXTRA_ENABLE_RECOMMENDED_MOD_PACK_PROMPT, false)
         recommendedPack =
@@ -71,7 +100,10 @@ class BrowserActivity : ComponentActivity() {
                 recommendedPack?.let { AppPrefs.hasPromptedRecommendedPack(this, it.fingerprint) }
                         ?: false
         shouldAutoPromptRecommendedPack =
-                recommendedPackUiEnabled && recommendedPack != null && !alreadyPrompted
+                !guidedAutomationEnabled &&
+                        recommendedPackUiEnabled &&
+                        recommendedPack != null &&
+                        !alreadyPrompted
         logRecommendedPackSetup(alreadyPrompted)
 
         webView.settings.apply {
@@ -86,7 +118,7 @@ class BrowserActivity : ComponentActivity() {
             setSupportZoom(false)
             userAgentString = "MbfLauncher/1.0"
         }
-        if (recommendedPackUiEnabled || recommendedPack != null) {
+        if (guidedAutomationEnabled || recommendedPackUiEnabled || recommendedPack != null) {
             webView.addJavascriptInterface(RecommendedPackBridge(), JS_BRIDGE_NAME)
             AppLog.info("Browser", "Registered MBF recommended-pack JavaScript bridge.")
         }
@@ -122,20 +154,24 @@ class BrowserActivity : ComponentActivity() {
                         pendingRecommendedPackUpload?.let { pendingUpload ->
                             AppLog.info(
                                     "Browser",
-                                    "Supplying staged recommended-pack file to WebView chooser: file=${pendingUpload.file.name} bytes=${pendingUpload.file.length()} uri=${pendingUpload.uri}"
+                                    "Supplying staged recommended-pack file to WebView chooser: uris=${pendingUpload.uris}"
                             )
-                            filePathCallback.onReceiveValue(arrayOf(pendingUpload.uri))
+                            filePathCallback.onReceiveValue(pendingUpload.uris.toTypedArray())
                             cancelRecommendedPackUploadRetry()
                             markRecommendedPackPromptedAfterConfirmedInstall(
                                     pendingUpload.fingerprint,
                                     "native file chooser handoff"
                             )
-                            Toast.makeText(
-                                            this@BrowserActivity,
-                                            R.string.recommended_pack_install_started,
-                                            Toast.LENGTH_LONG
-                                    )
-                                    .show()
+                            if (guidedAutomationEnabled) {
+                                notifyGuidedPackHandoff()
+                            } else {
+                                Toast.makeText(
+                                                this@BrowserActivity,
+                                                R.string.recommended_pack_install_started,
+                                                Toast.LENGTH_LONG
+                                        )
+                                        .show()
+                            }
                             fileChooserCallback = null
                             pendingRecommendedPackUpload = null
                             return true
@@ -193,13 +229,26 @@ class BrowserActivity : ComponentActivity() {
                         )
                         syncBackButton()
                         syncRecommendedPackButton()
-                        injectRecommendedPackObserverIfNeeded()
+                        if (guidedAutomationEnabled) {
+                            injectGuidedAutomation()
+                        } else {
+                            injectRecommendedPackObserverIfNeeded()
+                        }
                     }
                 }
 
         backButton.setOnClickListener { handleBackPress() }
         recommendedPackButton.setOnClickListener { openRecommendedPackFromToolbar() }
+        continueManuallyButton.setOnClickListener { stopGuidedAutomationForManualControl() }
         syncRecommendedPackButton()
+        if (guidedAutomationEnabled) {
+            guidedProgressPanel.isVisible = true
+            continueManuallyButton.isVisible = true
+            renderGuidedProgress(GuidedMbfStage.LOADING, getString(R.string.guided_mbf_loading_detail))
+            webView.setOnTouchListener { _, _ ->
+                guidedAutomationEnabled && !guidedAutomationStopped && !guidedAutomationCompleted
+            }
+        }
 
         onBackPressedDispatcher.addCallback(
                 this,
@@ -218,6 +267,12 @@ class BrowserActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (::webView.isInitialized && guidedAutomationEnabled) {
+            webView.evaluateJavascript(
+                    "window.__mbfToolsGuidedAutomation && window.__mbfToolsGuidedAutomation.stop();",
+                    null
+            )
+        }
         cancelRecommendedPackUploadRetry()
         fileChooserCallback?.onReceiveValue(null)
         fileChooserCallback = null
@@ -226,6 +281,10 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun handleBackPress() {
+        if (guidedAutomationEnabled && !guidedAutomationStopped && !guidedAutomationCompleted) {
+            Toast.makeText(this, R.string.guided_mbf_wait_before_closing, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (webView.canGoBack()) {
             webView.goBack()
         } else {
@@ -257,7 +316,176 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun syncRecommendedPackButton() {
-        recommendedPackButton.isVisible = recommendedPackUiEnabled
+        recommendedPackButton.isVisible = recommendedPackUiEnabled && !guidedAutomationEnabled
+    }
+
+    private fun injectGuidedAutomation() {
+        if (guidedAutomationStopped || guidedAutomationCompleted) {
+            return
+        }
+        val currentUrl = webView.url.orEmpty()
+        val host = runCatching { Uri.parse(currentUrl).host.orEmpty() }.getOrDefault("")
+        if (host != "127.0.0.1" && host != "localhost") {
+            failGuidedAutomation(getString(R.string.guided_mbf_untrusted_page))
+            return
+        }
+        val pack = recommendedPack
+        if (pack == null) {
+            failGuidedAutomation(getString(R.string.recommended_pack_unavailable))
+            return
+        }
+        val template =
+                runCatching { assets.open(GUIDED_AUTOMATION_ASSET).bufferedReader().use { it.readText() } }
+                        .getOrElse { error ->
+                            failGuidedAutomation(
+                                    error.message ?: getString(R.string.guided_mbf_script_missing)
+                            )
+                            return
+                        }
+        val script =
+                GuidedMbfAutomation.buildScript(
+                        template = template,
+                        initialVersionTag = initialBeatSaberVersionTag,
+                        expectedModIds = pack.mods.map { it.id }
+                )
+        AppLog.info(
+                "Browser",
+                "Injecting guided MBF automation for target=${GuidedMbfAutomation.TARGET_VERSION_TAG} initial=${initialBeatSaberVersionTag ?: "<none>"}."
+        )
+        webView.evaluateJavascript(script, null)
+    }
+
+    private fun handleGuidedAutomationEvent(stageName: String?, detail: String?) {
+        val stage = GuidedMbfStage.fromWire(stageName)
+        if (stage == null) {
+            AppLog.warn("Browser", "Ignored unknown guided MBF stage: ${stageName ?: "<null>"}")
+            return
+        }
+        val safeDetail = detail?.trim().orEmpty().take(500)
+        AppLog.info(
+                "Browser",
+                "Guided MBF stage=${stage.wireName} detail=${safeDetail.ifBlank { "<none>" }}"
+        )
+        runOnUiThread {
+            if (guidedAutomationStopped || guidedAutomationCompleted) return@runOnUiThread
+            if (stage == GuidedMbfStage.FAILED) {
+                failGuidedAutomation(safeDetail.ifBlank { getString(R.string.guided_mbf_failed_detail) })
+            } else {
+                renderGuidedProgress(stage, safeDetail)
+            }
+        }
+    }
+
+    private fun renderGuidedProgress(stage: GuidedMbfStage, detail: String) {
+        guidedProgress = maxOf(guidedProgress, stage.progress)
+        guidedProgressBar.isIndeterminate = stage.indeterminate
+        if (!stage.indeterminate) {
+            guidedProgressBar.progress = guidedProgress
+        }
+        guidedProgressPercent.text = getString(R.string.guided_mbf_percent, guidedProgress)
+        guidedProgressTitle.text =
+                getString(
+                        when (stage) {
+                            GuidedMbfStage.LOADING -> R.string.guided_mbf_loading
+                            GuidedMbfStage.INSPECTING -> R.string.guided_mbf_inspecting
+                            GuidedMbfStage.SELECTING_VERSION -> R.string.guided_mbf_selecting_version
+                            GuidedMbfStage.VERSION_SELECTED -> R.string.guided_mbf_version_selected
+                            GuidedMbfStage.PATCHING -> R.string.guided_mbf_patching
+                            GuidedMbfStage.VERIFYING_GAME -> R.string.guided_mbf_verifying_game
+                            GuidedMbfStage.INSTALLING_MODS -> R.string.guided_mbf_installing_mods
+                            GuidedMbfStage.VERIFYING_MODS -> R.string.guided_mbf_verifying_mods
+                            GuidedMbfStage.COMPLETE -> R.string.guided_mbf_complete
+                            GuidedMbfStage.FAILED -> R.string.guided_mbf_failed
+                        }
+                )
+        guidedProgressDetail.text = detail
+        if (stage == GuidedMbfStage.COMPLETE) {
+            guidedAutomationCompleted = true
+            guidedProgressBar.isIndeterminate = false
+            guidedProgressBar.progress = 100
+            guidedProgressPercent.text = getString(R.string.guided_mbf_percent, 100)
+            continueManuallyButton.text = getString(R.string.guided_mbf_view_mbf)
+        }
+    }
+
+    private fun verifyGameAndInstallRecommendedMods() {
+        if (guidedRecommendedPackRequested || guidedAutomationStopped) {
+            return
+        }
+        guidedRecommendedPackRequested = true
+        val device = connectedDeviceName
+        val pack = recommendedPack
+        if (device.isNullOrBlank() || pack == null) {
+            failGuidedAutomation(getString(R.string.guided_mbf_verification_unavailable))
+            return
+        }
+        renderGuidedProgress(
+                GuidedMbfStage.VERIFYING_GAME,
+                getString(R.string.guided_mbf_verifying_game_detail)
+        )
+        lifecycleScope.launch {
+            val resolvedVersion =
+                    withContext(Dispatchers.IO) {
+                        BeatSaberVersionResolver.resolveVersionTag(
+                                context = this@BrowserActivity,
+                                packageName = AppPrefs.getGameId(this@BrowserActivity),
+                                deviceName = device
+                        )
+                    }
+            if (guidedAutomationStopped) return@launch
+            if (resolvedVersion != GuidedMbfAutomation.TARGET_VERSION_TAG) {
+                guidedRecommendedPackRequested = false
+                failGuidedAutomation(
+                        getString(
+                                R.string.guided_mbf_wrong_version,
+                                resolvedVersion ?: getString(R.string.guided_mbf_unknown_version)
+                        )
+                )
+                return@launch
+            }
+            renderGuidedProgress(
+                    GuidedMbfStage.INSTALLING_MODS,
+                    getString(R.string.guided_mbf_installing_mods_detail)
+            )
+            installRecommendedPack(pack)
+        }
+    }
+
+    private fun notifyGuidedPackHandoff() {
+        if (!guidedAutomationEnabled) return
+        webView.evaluateJavascript(
+                "window.__mbfToolsGuidedAutomation && window.__mbfToolsGuidedAutomation.onRecommendedPackHandoff();",
+                null
+        )
+    }
+
+    private fun failGuidedAutomation(detail: String) {
+        if (guidedAutomationCompleted) return
+        stopGuidedAutomation()
+        guidedProgressBar.isIndeterminate = false
+        guidedProgressBar.progress = guidedProgress
+        guidedProgressTitle.text = getString(R.string.guided_mbf_failed)
+        guidedProgressDetail.text = detail
+        guidedProgressPercent.text = getString(R.string.guided_mbf_paused)
+        AppLog.error("Browser", "Guided MBF automation stopped: $detail")
+    }
+
+    private fun stopGuidedAutomationForManualControl() {
+        stopGuidedAutomation()
+        guidedProgressPanel.isVisible = false
+        webView.setOnTouchListener(null)
+        AppLog.info("Browser", "Guided MBF automation released to manual control.")
+    }
+
+    private fun stopGuidedAutomation() {
+        guidedAutomationStopped = true
+        cancelRecommendedPackUploadRetry()
+        pendingRecommendedPackUpload = null
+        recommendedPackInstallFingerprint = null
+        webView.evaluateJavascript(
+                "window.__mbfToolsGuidedAutomation && window.__mbfToolsGuidedAutomation.stop();",
+                null
+        )
     }
 
     private fun logRecommendedPackSetup(alreadyPrompted: Boolean) {
@@ -284,20 +512,7 @@ class BrowserActivity : ComponentActivity() {
             AppLog.info("Browser", "Recommended-pack observer already injected for this page.")
             return
         }
-        if (!shouldAutoPromptRecommendedPack) {
-            AppLog.info(
-                    "Browser",
-                    "Skipping recommended-pack observer injection. autoPrompt=$shouldAutoPromptRecommendedPack versionTag=${beatSaberVersionTag ?: "<none>"}"
-            )
-            return
-        }
-        if (recommendedPack == null) {
-            AppLog.warn(
-                    "Browser",
-                    "Skipping recommended-pack observer injection because no pack was resolved for versionTag=${beatSaberVersionTag ?: "<none>"}"
-            )
-            return
-        }
+        if (!recommendedPackUiEnabled || guidedAutomationEnabled) return
         hasInjectedRecommendedPackObserver = true
         AppLog.info(
                 "Browser",
@@ -366,7 +581,36 @@ class BrowserActivity : ComponentActivity() {
                 .show()
     }
 
-    private fun openRecommendedPackFromToolbar() {
+    private fun refreshRecommendedPack(onResolved: () -> Unit) {
+        if (resolvingRecommendedPack || isFinishing || isDestroyed) return
+        resolvingRecommendedPack = true
+        recommendedPackButton.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val version = withContext(Dispatchers.IO) {
+                    BeatSaberVersionResolver.resolveVersionTag(
+                            context = this@BrowserActivity,
+                            packageName = AppPrefs.getGameId(this@BrowserActivity),
+                            deviceName = connectedDeviceName
+                    )
+                }
+                if (beatSaberVersionTag != version) {
+                    beatSaberVersionTag = version
+                    recommendedPack = RecommendedModPacks.forVersion(version)
+                    hasHandledRecommendedPackPrompt = false
+                    shouldAutoPromptRecommendedPack = recommendedPack?.let {
+                        !AppPrefs.hasPromptedRecommendedPack(this@BrowserActivity, it.fingerprint)
+                    } ?: false
+                }
+                onResolved()
+            } finally {
+                resolvingRecommendedPack = false
+                recommendedPackButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun openRecommendedPackFromToolbar() = refreshRecommendedPack {
         val pack = recommendedPack
         if (pack == null) {
             AppLog.warn(
@@ -374,7 +618,7 @@ class BrowserActivity : ComponentActivity() {
                     "Toolbar recommended-pack button pressed, but no pack is mapped for versionTag=${beatSaberVersionTag ?: "<none>"}"
             )
             Toast.makeText(this, R.string.recommended_pack_unavailable, Toast.LENGTH_LONG).show()
-            return
+            return@refreshRecommendedPack
         }
         AppLog.info(
                 "Browser",
@@ -414,8 +658,9 @@ class BrowserActivity : ComponentActivity() {
                 }
         val script =
                 """
-                (function(mods) {
+                (function(mods, guided) {
                     const bridge = window.$JS_BRIDGE_NAME;
+                    const isActive = () => !guided || window.__mbfToolsGuidedAutomation?.isActive();
                     const log = (message) => {
                         try {
                             if (bridge && typeof bridge.logRecommendedPack === 'function') {
@@ -444,7 +689,7 @@ class BrowserActivity : ComponentActivity() {
                             .find(node => normalize(node.textContent) === 'add mods');
                     };
                     const clickAddModsTab = async () => {
-                        for (let attempt = 0; attempt < 10; attempt++) {
+                        for (let attempt = 0; attempt < 10 && isActive(); attempt++) {
                             const tab = findAddModsTab();
                             if (tab) {
                                 if (!tab.classList.contains('selected')) {
@@ -486,10 +731,11 @@ class BrowserActivity : ComponentActivity() {
                             await clickAddModsTab();
                             let successCount = 0;
                             async function install(mod) {
-                                for (let attempt = 0; attempt < 40; attempt++) {
+                                for (let attempt = 0; attempt < 40 && isActive(); attempt++) {
                                     if (attempt % 5 === 0) {
                                         await clickAddModsTab();
                                     }
+                                    if (!isActive()) return false;
                                     const cards = Array.from(document.querySelectorAll('.modRepoCard'));
                                     if (cards.length === 0) {
                                         log('No mod cards visible yet for ' + mod.name + ' on attempt ' + (attempt + 1) + '.');
@@ -517,18 +763,19 @@ class BrowserActivity : ComponentActivity() {
                                 return false;
                             }
                             for (const mod of mods) {
+                                if (!isActive()) return;
                                 if (await install(mod)) {
                                     successCount += 1;
                                 }
                             }
                             log('Install script finished. queued=' + successCount + ' total=' + mods.length + '.');
-                            reportSummary(successCount, mods.length);
+                            if (isActive()) reportSummary(successCount, mods.length);
                         } catch (error) {
                             log('Install script crashed: ' + (error && error.message ? error.message : error));
                             reportSummary(0, mods.length);
                         }
                     })();
-                })($modsJson);
+                })($modsJson, $guidedAutomationEnabled);
                 """
                         .trimIndent()
         webView.evaluateJavascript(script, null)
@@ -537,21 +784,26 @@ class BrowserActivity : ComponentActivity() {
     private fun uploadRecommendedPackBundle(pack: RecommendedModPack) {
         val bundleName = pack.bundledQmodFileName ?: return
         val bundleBase64 = pack.bundledQmodBase64 ?: return
-        val stagedUpload = stageRecommendedPackUpload(bundleName, bundleBase64)
+        val stagedUpload = stageRecommendedPackUpload(pack, bundleName, bundleBase64)
         if (stagedUpload == null) {
             AppLog.error(
                     "Browser",
                     "Failed to stage recommended-pack bundle for fingerprint=${pack.fingerprint} file=$bundleName"
             )
             recommendedPackInstallFingerprint = null
-            Toast.makeText(this, R.string.recommended_pack_install_failed, Toast.LENGTH_LONG).show()
+            if (guidedAutomationEnabled) {
+                failGuidedAutomation(getString(R.string.recommended_pack_install_failed))
+            } else {
+                Toast.makeText(this, R.string.recommended_pack_install_failed, Toast.LENGTH_LONG)
+                        .show()
+            }
             return
         }
         pendingRecommendedPackUpload = stagedUpload
         recommendedPackUploadAttempt = 0
         AppLog.info(
                 "Browser",
-                "Starting recommended-pack bundle upload for fingerprint=${pack.fingerprint} file=$bundleName bytes=${stagedUpload.file.length()} uri=${stagedUpload.uri}"
+                "Starting recommended-pack bundle upload for fingerprint=${pack.fingerprint} uris=${stagedUpload.uris}"
         )
         attemptRecommendedPackBundleUpload(pack, bundleName)
     }
@@ -571,7 +823,12 @@ class BrowserActivity : ComponentActivity() {
             )
             pendingRecommendedPackUpload = null
             recommendedPackInstallFingerprint = null
-            Toast.makeText(this, R.string.recommended_pack_install_failed, Toast.LENGTH_LONG).show()
+            if (guidedAutomationEnabled) {
+                failGuidedAutomation(getString(R.string.recommended_pack_install_failed))
+            } else {
+                Toast.makeText(this, R.string.recommended_pack_install_failed, Toast.LENGTH_LONG)
+                        .show()
+            }
             return
         }
         recommendedPackUploadAttempt += 1
@@ -581,8 +838,9 @@ class BrowserActivity : ComponentActivity() {
         )
         val script =
                 """
-                (function(fileName, attemptNumber) {
+                (function(fileName, attemptNumber, guided) {
                     const bridge = window.$JS_BRIDGE_NAME;
+                    const isActive = () => !guided || window.__mbfToolsGuidedAutomation?.isActive();
                     const log = (message) => {
                         try {
                             if (bridge && typeof bridge.logRecommendedPack === 'function') {
@@ -600,7 +858,7 @@ class BrowserActivity : ComponentActivity() {
                             .find(node => normalize(node.textContent) === 'add mods');
                     };
                     const ensureAddModsTab = async () => {
-                        for (let step = 0; step < 8; step++) {
+                        for (let step = 0; step < 8 && isActive(); step++) {
                             const tab = findAddModsTab();
                             if (tab) {
                                 if (!tab.classList.contains('selected')) {
@@ -634,7 +892,7 @@ class BrowserActivity : ComponentActivity() {
                     };
                     (async function() {
                         await ensureAddModsTab();
-                        for (let step = 0; step < 4; step++) {
+                        for (let step = 0; step < 4 && isActive(); step++) {
                             if (clickUploadButton()) {
                                 return;
                             }
@@ -642,7 +900,7 @@ class BrowserActivity : ComponentActivity() {
                         }
                         log('Bundled qmod upload did not find #uploadButton on native attempt ' + attemptNumber + '.');
                     })();
-                })(${org.json.JSONObject.quote(bundleName)}, $recommendedPackUploadAttempt);
+                })(${org.json.JSONObject.quote(bundleName)}, $recommendedPackUploadAttempt, $guidedAutomationEnabled);
                 """
                         .trimIndent()
         webView.evaluateJavascript(script, null)
@@ -658,31 +916,20 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun stageRecommendedPackUpload(
+            pack: RecommendedModPack,
             fileName: String,
             bundleBase64: String
     ): PendingRecommendedPackUpload? {
         return try {
-            val bytes = Base64.decode(bundleBase64, Base64.DEFAULT)
             val updatesDir = File(cacheDir, "updates").apply { mkdirs() }
-            val file =
-                    File(updatesDir, sanitizeFileName(fileName)).apply {
-                        writeBytes(bytes)
-                    }
-            val uri =
-                    FileProvider.getUriForFile(
-                            this,
-                            "${packageName}.fileprovider",
-                            file
-                    )
-            AppLog.info(
-                    "Browser",
-                    "Staged recommended-pack upload file=${file.absolutePath} bytes=${file.length()} uri=$uri"
-            )
-            PendingRecommendedPackUpload(
-                    fingerprint = recommendedPackInstallFingerprint ?: "",
-                    file = file,
-                    uri = uri
-            )
+            fun stage(name: String, bytes: ByteArray): Uri {
+                val file = File(updatesDir, sanitizeFileName(name)).apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            }
+            val uris = pack.mods.mapNotNull { it.asset }.map { name ->
+                stage(name, assets.open(name).use { it.readBytes() })
+            } + stage(fileName, Base64.decode(bundleBase64, Base64.DEFAULT))
+            PendingRecommendedPackUpload(pack.fingerprint, uris)
         } catch (error: Throwable) {
             AppLog.error(
                     "Browser",
@@ -741,7 +988,9 @@ class BrowserActivity : ComponentActivity() {
             if (state != RECOMMENDED_PACK_READY_STATE) {
                 return
             }
-            runOnUiThread { maybeShowRecommendedPackPrompt("bridge") }
+            runOnUiThread {
+                refreshRecommendedPack { maybeShowRecommendedPackPrompt("bridge") }
+            }
         }
 
         @JavascriptInterface
@@ -761,7 +1010,8 @@ class BrowserActivity : ComponentActivity() {
                     "Received recommended-pack install summary queued=$queued total=$total fingerprint=${recommendedPackInstallFingerprint ?: "<none>"}"
             )
             runOnUiThread {
-                if (queued > 0) {
+                if (guidedAutomationEnabled && guidedAutomationStopped) return@runOnUiThread
+                if (total > 0 && queued == total) {
                     markRecommendedPackPromptedAfterConfirmedInstall(
                             recommendedPackInstallFingerprint.orEmpty(),
                             "MBF queued $queued of $total mods"
@@ -772,6 +1022,13 @@ class BrowserActivity : ComponentActivity() {
                                     Toast.LENGTH_LONG
                             )
                             .show()
+                } else if (queued > 0) {
+                    recommendedPackInstallFingerprint = null
+                    Toast.makeText(
+                            this@BrowserActivity,
+                            getString(R.string.recommended_pack_install_partial, queued, total),
+                            Toast.LENGTH_LONG
+                    ).show()
                 } else {
                     recommendedPackInstallFingerprint = null
                     Toast.makeText(
@@ -783,12 +1040,22 @@ class BrowserActivity : ComponentActivity() {
                 }
             }
         }
+
+        @JavascriptInterface
+        fun onGuidedAutomationEvent(stage: String?, detail: String?) {
+            handleGuidedAutomationEvent(stage, detail)
+        }
+
+        @JavascriptInterface
+        fun onGuidedMbfReadyForRecommendedMods() {
+            AppLog.info("Browser", "Guided MBF page requested recommended-mod installation.")
+            runOnUiThread { verifyGameAndInstallRecommendedMods() }
+        }
     }
 
     private data class PendingRecommendedPackUpload(
             val fingerprint: String,
-            val file: File,
-            val uri: Uri
+            val uris: List<Uri>
     )
 
     companion object {
@@ -796,12 +1063,16 @@ class BrowserActivity : ComponentActivity() {
         const val EXTRA_ENABLE_RECOMMENDED_MOD_PACK_PROMPT =
                 "extra_enable_recommended_mod_pack_prompt"
         const val EXTRA_BEAT_SABER_VERSION_TAG = "extra_beat_saber_version_tag"
+        const val EXTRA_INITIAL_BEAT_SABER_VERSION_TAG = "extra_initial_beat_saber_version_tag"
+        const val EXTRA_CONNECTED_DEVICE_NAME = "extra_connected_device_name"
+        const val EXTRA_ENABLE_GUIDED_AUTOMATION = "extra_enable_guided_automation"
         const val EXTRA_CLOSE_TO_HOME_ON_EXIT = "extra_close_to_home_on_exit"
 
         private const val JS_BRIDGE_NAME = "MbfToolsBridge"
         private const val RECOMMENDED_PACK_READY_STATE = "ready"
         private const val MAX_RECOMMENDED_PACK_UPLOAD_ATTEMPTS = 10
         private const val RECOMMENDED_PACK_UPLOAD_RETRY_DELAY_MS = 1200L
+        private const val GUIDED_AUTOMATION_ASSET = "mbf_guided_automation.js"
         private val RECOMMENDED_PACK_OBSERVER_SCRIPT =
                 """
                 (function() {
@@ -851,10 +1122,12 @@ class BrowserActivity : ComponentActivity() {
                             window.__mbfToolsObserverLastSummary = summary;
                             log(summary);
                         }
-                        if (hasReadyText || hasModCards || hasModTabs) {
+                        const ready = hasReadyText || hasModCards || hasModTabs;
+                        if (ready && !window.__mbfToolsObserverWasReady) {
                             log('Ready state detected. Notifying Android.');
                             bridge.onMbfState('$RECOMMENDED_PACK_READY_STATE');
                         }
+                        window.__mbfToolsObserverWasReady = ready;
                     };
                     const observer = new MutationObserver(notify);
                     observer.observe(document.documentElement || document.body, {

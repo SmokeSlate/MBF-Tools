@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MBF Tools releases | Meta Quest</title>
+  <meta name="description" content="Download any stable MBF Tools APK for Quest and read the release notes.">
+  <link rel="canonical" href="https://mbf.tools/releases/">
+  <link rel="icon" href="../assets/icon.png">
+  <link rel="stylesheet" href="../site.css">
+</head>
+<body class="archive">
+  <header>
+    <a href="../index.html"><img class="brand" src="../assets/brand.webp" alt="MBF Tools home"></a>
+    <a href="../index.html">Home</a>
+  </header>
+  <main>
+    <section>
+      <p class="label">MBF Tools for Meta Quest</p>
+      <h1>All releases</h1>
+      <div class="channels">
+        <a class="button" href="../beta/index.html">View betas</a>
+        <a href="https://github.com/SmokeSlate/MBF-Tools/releases">Releases on GitHub</a>
+      </div>
+      <h2>Stable releases</h2>
+      <!-- releases -->
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.6.3</h3><time>2026-09-20</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.6.3/MBF-Tools-and-Setup-v3.6.3-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes">Fixes the in-headset &#x27;Browser Unsupported&#x27; error introduced in v3.6.2. MBF Tools now opens a bridge-aware MBF page paired with the AXML-fixed agent. The hosted page and agent are version-pinned and verified during deployment.
+
+The APK passed unit tests, release lint, signature verification, and SHA-256 checksum generation. USB headset testing was unavailable because the connected Quest remained unauthorized by ADB.</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.6.3">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.6.2</h3><time>2026-09-20</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.6.2/MBF-Tools-and-Setup-v3.6.2-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>MBF Tools and Setup v3.6.2</b>
+
+The source is now licensed under the GNU Affero General Public License v3.0.
+
+<b>Fixes</b>
+
+- Fixed the MBF connection loop reported in mbf-launcher issue #18 by loading
+  the current MBF deployment and its updated Android manifest parser.
+- Fixed release lint failures caused by API 21 compatibility gaps in ADB process
+  handling, active-network detection, and dynamic UI colors.
+- Added compatible process timeout and termination behavior on older Android
+  versions while retaining forceful termination on Android 8 and newer.
+- Guarded the unknown-app-sources settings action on Android versions that
+  support it.
+
+<b>Backend and release hardening</b>
+
+- Replaced the reusable admin hash cookie with expiring HMAC-signed sessions.
+- Moved the admin password hash and session signing key to Cloudflare Worker
+  secrets; admin access now fails closed when they are not configured.
+- Added automated admin-authentication tests and a Worker deployment dry-run.
+- Updated Wrangler to the current v4 toolchain.
+- Release builds now run unit tests and lint, verify the APK signature, and emit
+  a versioned APK plus SHA-256 checksum.
+- Rotated the exposed Android signing key to a new 4096-bit key using Android&#x27;s
+  proof-of-rotation lineage. Existing Quest installations can carry their app
+  data forward, while the previous key has no rollback, shared-UID, signature
+  permission, or authenticator capability.
+
+<b>Deployment note</b>
+
+Before deploying the Worker, configure <code>ADMIN_PASSWORD_HASH</code> and
+<code>ADMIN_SESSION_SECRET</code> as described in <a href="https://github.com/SmokeSlate/MBF-Services/tree/main/logs">the logs Worker guide</a>. Rotate the admin password
+when deploying this release because the previous password hash was present in
+repository history.</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.6.2">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.6.1</h3><time>2026-06-06</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.6.1/app-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.6.1</b>
+
+- Fixes the recommended mod install flow against the current MBF UI so the prompt and install path work reliably again.
+- Hardens the first-run handoff for bundled recommended packs so the file chooser and upload path complete on the first try.
+- Keeps the recommended mod prompt from being consumed before MBF has actually accepted the install handoff.
+
+<b>Validation</b>
+
+- <code>./gradlew.bat testDebugUnitTest</code>
+- <code>./gradlew.bat assembleRelease</code>
+- <code>./gradlew.bat assembleDebug</code></div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.6.1">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.5</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.5/MBF-Tools-v3.5.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.5</b>
+
+- Finalizes the 3.5 release line and promotes the recommended mod flow from beta to the stable release.
+- Fixes the bundled 1.40.8 recommended mod pack import so MBF can install the pack and its dependencies cleanly.
+- Keeps the download site pinned to the current stable release while showing beta builds separately below it.
+
+<b>Validation</b>
+
+- <code>./gradlew assembleRelease</code>
+- Verified the release site in the browser against live GitHub release data</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.5">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.4</h3><time>2026-06-04</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.4/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.4</b>
+
+<b>Diagnose and support improvements</b>
+- Added the new Diagnose flow and support chat entry points from the home screen.
+- Expanded AI-powered diagnosis and follow-up handling for shared logs.
+- Improved FAQ parsing and domain knowledge so common modding/setup issues are classified more accurately.
+
+<b>Update and setup fixes</b>
+- Added GitHub release update checking in the app.
+- Fixed guide routing issues around developer settings and wireless-debugging auto-skip.
+- Fixed startup branding and several diagnose/backend follow-up bugs.
+
+<b>Backend and web improvements</b>
+- Hardened the logs/admin UI against embedded JSON and HTML parsing issues.
+- Added rate limiting, IP bans, safer slash routes, and corrected CORS/redirect handling for the logs service.
+- Improved mobile layout and support tooling around the diagnostics experience.
+
+<b>Validation</b>
+- Verified with <code>./gradlew.bat test assembleRelease</code>.
+- Unit tests cover release version parsing via <code>AppUpdaterTest</code>.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.4.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.4">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.3</h3><time>2026-05-24</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.3/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s new in v3.3</b>
+
+<b>Smart guide step-skipping</b>
+- <b>Dev mode already on?</b> The guide skips the Settings / About / Build Number steps automatically and jumps straight to the wireless debugging section.
+- <b>Wireless debugging already on?</b> Jumps directly to the pairing code screen — you still enter a code, just without the extra navigation steps.
+- <b>Setup already complete?</b> Opening the guide bounces you straight back to the home screen instead of running through the whole wizard again.
+
+<b>Expanded device settings (Advanced screen)</b>
+- <b>New refresh rates:</b> 30 Hz and 60 Hz added alongside the existing 72 / 90 / 120 Hz options *(30 Hz is experimental — not all Quest models support it)*.
+- <b>Per-level foveation:</b> Fixed foveation now has individual Off / Low / Med / High buttons instead of just &quot;Off&quot;.
+- <b>Guardian toggle:</b> Enable or disable the boundary guardian at runtime without leaving the app.
+- <b>ASW toggle:</b> Turn Asynchronous SpaceWarp on or off directly from the Advanced screen.
+- <b>Low Power preset:</b> 60 Hz + CPU/GPU level 2 + high foveation + ASW on — ideal for battery life.
+- <b>Presets now set refresh rate:</b> Battery (72 Hz), Balanced (90 Hz), and Max (120 Hz) presets each pin the refresh rate as well as CPU/GPU levels.
+- <b>Reset Overrides</b> now also resets guardian and ASW back to defaults.
+
+<b>Unit tests</b>
+- Added 15 JUnit unit tests for <code>DeviceSettingsPresets</code> covering every preset, all prop names and values, and label/arg integrity checks.
+
+---
+
+<b>APK:</b> <code>MBF-Tools-v3.3.apk</code> (attached below)</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.3">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.2</h3><time>2026-04-27</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.2/release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>Highlights</b>
+
+- Integrated MBF launcher flow into one app.
+- Added a guided Quest setup flow for enabling Developer Mode, Wireless Debugging, pairing, and launching MBF.
+- Added post-setup dashboard with support links, FAQ access, fix form access, and MBF launch access.
+- Added Wireless Debugging required screen after setup when Wireless Debugging is turned off.
+- Added debug log sharing through the Cloudflare Worker backend.
+- Added support bot lookup script for <code>!s &lt;code&gt;</code>.
+- Added Beat Saber diagnostics collection for installed version, current mods, mod folders, and Beat Saber logs.
+- Added advanced tools for ADB actions, device settings presets, reset flow, and scrolling logs.
+- Added Advanced device performance controls for refresh rate, CPU level, GPU level, foveation, texture size, and performance presets.
+
+<b>Fixes</b>
+
+- Fixed Beat Saber mod detection using <code>ModData/com.beatgames.beatsaber/Packages/&lt;version&gt;_&lt;versionCode&gt;</code>.
+- Fixed Beat Saber log collection from <code>logs</code> and <code>logs2</code>.
+- Fixed ADB shell argument handling so directory probes do not run against the wrong path.
+- Fixed wireless debug reconnect behavior by re-detecting the debug port after pairing or connection loss.
+- Fixed startup routing when Wireless Debugging is disabled after setup.
+- Fixed several relaunch/back-stack crashes when opening the app while another app is active.
+- Fixed debug log export hanging cases and added better progress/error handling.
+- Fixed release lint compatibility issues for API 21+.
+
+<b>What&#x27;s Changed</b>
+* Integrate MBF setup, diagnostics, and support tooling by @SmokeSlate in https://github.com/SmokeSlate/MBF-Tools/pull/2
+
+
+<b>Full Changelog</b>: https://github.com/SmokeSlate/MBF-Tools/compare/3.0...3.2</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.2">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>3.0</h3><time>2026-04-05</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/3.0/mbf-tools.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes"><b>What&#x27;s Changed</b>
+* Combine with MBF Launcher in https://github.com/SmokeSlate/MBF-Tools/pull/1
+* Full setup guide
+
+<b>Full Changelog</b>: https://github.com/SmokeSlate/MBF-Tools/compare/2.0...3.0</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/3.0">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>2.0</h3><time>2025-10-27</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/2.0/OpenSettings.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes">- Updated so has a developer settings button and normal settings
+- Added all files (open-sourced)
+- Debug APK has more options including log (so USE IF HAVING PROBLEMS)
+
+
+<b>Full Changelog</b>: https://github.com/SmokeSlate/QuestDevSettings/compare/1.0...2.0</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/2.0">View on GitHub</a>
+  </details>
+</article>
+<article class="release">
+  <div class="release-head">
+    <div><h3>1.0</h3><time>2025-08-29</time></div>
+    <a class="button secondary" href="https://github.com/SmokeSlate/MBF-Tools/releases/download/1.0/SettingsOpen-release.apk">Download APK</a>
+  </div>
+  <details><summary>Release notes</summary>
+    <div class="notes">This is an app that opens the developer settings for devices that hide default android settings.</div>
+    <a href="https://github.com/SmokeSlate/MBF-Tools/releases/tag/1.0">View on GitHub</a>
+  </details>
+</article>
+<!-- /releases -->
+    </section>
+  </main>
+</body>
+</html>

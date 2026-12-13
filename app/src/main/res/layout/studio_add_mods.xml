@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/StudioScreen" android:orientation="vertical"
+    android:paddingStart="28dp" android:paddingEnd="28dp" android:paddingTop="14dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <Button android:id="@+id/catalogBack" style="@style/StudioAction" />
+        <TextView style="@style/StudioLabel" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_marginStart="18dp" android:text="@string/catalog_add_mods" />
+        <EditText android:id="@+id/modQuery" style="@style/StudioInput" android:layout_width="260dp"
+            android:layout_marginTop="0dp" android:layout_height="48dp" android:background="@drawable/studio_panel"
+            android:drawableStart="@drawable/library_search" android:drawablePadding="10dp"
+            android:hint="@string/catalog_search" android:imeOptions="actionSearch" android:inputType="text"/>
+        <Button android:id="@+id/modImport" style="@style/StudioAction" android:text="@string/catalog_import" android:layout_marginStart="12dp"/>
+    </LinearLayout>
+    <LinearLayout style="@style/StudioRow" android:layout_marginBottom="12dp">
+        <HorizontalScrollView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:scrollbars="none">
+            <LinearLayout android:id="@+id/modFilters" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"/>
+        </HorizontalScrollView>
+        <Button android:id="@+id/modRefresh" style="@style/StudioAction" android:text="@string/refresh_mods"/>
+        <TextView android:id="@+id/modCount" style="@style/StudioStatus" android:layout_width="wrap_content" android:layout_marginStart="10dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/modFeedback" style="@style/StudioStatus" android:visibility="gone"
+        android:layout_marginBottom="10dp" android:maxLines="3" android:ellipsize="end"/>
+    <ScrollView android:id="@+id/modScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:id="@+id/modResults" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"/>
+    </ScrollView>
+</LinearLayout>

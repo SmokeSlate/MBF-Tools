@@ -35,25 +35,12 @@ jobs:
           name: app-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
-  worker:
+  guided-setup:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
-
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: api/package-lock.json
-
-      - name: Install Worker dependencies
-        run: npm ci
-
-      - name: Test and dry-run Worker build
-        run: npm run check
+      - name: Test guided setup
+        run: node --test app/src/test/js/guided-mbf-automation.test.cjs

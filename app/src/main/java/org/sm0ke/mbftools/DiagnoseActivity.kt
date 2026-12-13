@@ -1,7 +1,6 @@
 package org.sm0ke.mbftools
 
 import android.app.AlertDialog
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Typeface
 import android.net.Uri
@@ -40,6 +39,7 @@ class DiagnoseActivity : ComponentActivity() {
         AppLog.init(this)
         AppLog.info(TAG, "Diagnose screen opened.")
         setContentView(R.layout.activity_diagnose)
+        studioNav(R.id.chatDiagnostics)
 
         btnDiagnoseBack = findViewById(R.id.btnDiagnoseBack)
         btnDiagPatchDiscord = findViewById(R.id.btnDiagPatchDiscord)
@@ -57,7 +57,7 @@ class DiagnoseActivity : ComponentActivity() {
         btnDiagPatchDiscord.setOnClickListener { openInBrowser(DISCORD_URL) }
         btnRefreshStatus.setOnClickListener { runQuickCheck() }
         btnDeepScanAndDiagnose.setOnClickListener { runDeepScanAndDiagnose() }
-        btnDiagOpenDevSettings.setOnClickListener { openDeveloperSettings() }
+        btnDiagOpenDevSettings.setOnClickListener { openWirelessDebugMenu() }
         btnDiagOpenAppInfo.setOnClickListener { openSettingsAppInfo() }
         btnDiagReconnect.setOnClickListener { reconnectHeadset() }
         btnDiagOpenGuide.setOnClickListener {
@@ -266,13 +266,16 @@ class DiagnoseActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val savedPort = AppPrefs.getDebugPort(this@DiagnoseActivity).trim().toIntOrNull()
-                    val port = savedPort
-                        ?: runCatching { AdbManager.detectDebugPort(this@DiagnoseActivity) }.getOrDefault(0)
-                    if (port > 0) {
-                        AdbManager.connect(this@DiagnoseActivity, port)
-                    } else {
-                        null
+                    val activity = this@DiagnoseActivity
+                    val savedPort = parseAdbPort(AppPrefs.getDebugPort(activity))
+                    val initial = savedPort?.let { runCatching { AdbManager.connect(activity, it) } }
+                    if (initial?.getOrNull()?.connected() == true) return@runCatching initial.getOrThrow()
+                    val detectedPort = AdbManager.detectDebugPort(activity)
+                    if (detectedPort <= 0 || detectedPort == savedPort) {
+                        return@runCatching initial?.getOrThrow()
+                    }
+                    AdbManager.connect(activity, detectedPort).also { command ->
+                        if (command.connected()) AppPrefs.setDebugPort(activity, detectedPort.toString())
                     }
                 }
             }
@@ -281,9 +284,7 @@ class DiagnoseActivity : ComponentActivity() {
             btnDiagReconnect.isEnabled = true
 
             val cmd = result.getOrNull()
-            val succeeded = cmd != null
-                && cmd.exitCode == 0
-                && cmd.stdout.contains("connected", ignoreCase = true)
+            val succeeded = cmd?.connected() == true
 
             if (succeeded) {
                 AppLog.info(TAG, "Manual reconnect succeeded.")
@@ -301,33 +302,10 @@ class DiagnoseActivity : ComponentActivity() {
 
     // ── Settings intents ──────────────────────────────────────────────────────
 
-    private fun openDeveloperSettings() {
-        val launched = listOf(
-            Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            Intent().setComponent(
-                ComponentName(
-                    "com.android.settings",
-                    "com.android.settings.Settings\$DevelopmentSettingsDashboardActivity",
-                ),
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            Intent().setComponent(
-                ComponentName(
-                    "com.android.settings",
-                    "com.android.settings.DevelopmentSettings",
-                ),
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        ).any { it.tryLaunch() }
-
-        val target = getString(R.string.target_developer_settings)
-        if (launched) toast(getString(R.string.toast_opened, target))
-        else toast(getString(R.string.toast_could_not_open, target))
-    }
-
     private fun openSettingsAppInfo() {
         val launched = listOf(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                .setData(Uri.parse("package:$packageName"))
+                .setData(Uri.fromParts("package", "com.android.settings", null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

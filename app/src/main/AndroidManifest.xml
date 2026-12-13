@@ -38,8 +38,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".QuestActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:screenOrientation="landscape" />
+        <activity android:name=".SupportChatActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" android:screenOrientation="landscape" />
+        <activity android:name=".PlanLinkActivity" android:exported="true" android:noHistory="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mbftools" android:host="plan" />
+                <data android:scheme="mbftools" android:host="staff-plan" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".HomeActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+        <activity
+            android:name=".SupportActivity"
             android:exported="false"
             android:screenOrientation="landscape" />
         <activity

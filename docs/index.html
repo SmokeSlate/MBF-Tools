@@ -1,631 +1,109 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MBF Tools — Beat Saber Modding for Quest</title>
-
-  <!-- SEO -->
-  <meta name="description" content="MBF Tools is a free Android app for Meta Quest that guides you through Beat Saber modding — wireless ADB pairing, dev mode setup, and the integrated MBF mod loader, all in one place." />
-  <meta name="keywords" content="MBF Tools, Beat Saber modding, Meta Quest, Quest 3, Quest 2, Quest 3s, MBF Launcher, wireless ADB, android dev mode, Beat Saber mods, custom songs, custom sabers, no PC modding" />
-  <meta name="author" content="Sm0ke" />
-  <meta name="robots" content="index, follow" />
-
-  <!-- Open Graph -->
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://mbf.tools/" />
-  <meta property="og:title" content="MBF Tools — Beat Saber Modding for Quest" />
-  <meta property="og:description" content="One app to set up wireless ADB, enable dev mode, and launch MBF — no PC needed." />
-  <meta property="og:image" content="https://mbf.tools/assets/logo.png" />
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="MBF Tools — Beat Saber Modding for Quest" />
-  <meta name="twitter:description" content="One app to set up wireless ADB, enable dev mode, and launch MBF — no PC needed." />
-  <meta name="twitter:image" content="https://mbf.tools/assets/logo.png" />
-
-  <link rel="icon" href="assets/logo.png" />
-  <link rel="canonical" href="https://mbf.tools/" />
-
-  <!-- Google Analytics -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-X4R6X20RLD"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { dataLayer.push(arguments); }
-    gtag('js', new Date());
-    gtag('config', 'G-X4R6X20RLD');
-  </script>
-
-  <style>
-    :root {
-      --bg-top: #08111F;
-      --bg-bottom: #13335B;
-      --surface: rgba(15, 27, 45, 0.8);
-      --surface-border: rgba(76, 178, 255, 0.3);
-      --brand-blue: #4CB2FF;
-      --brand-red: #F24E5E;
-      --text-primary: #F6FBFF;
-      --text-secondary: #BCD1E8;
-      --text-muted: #90A9C5;
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
-      min-height: 100vh;
-      color: var(--text-primary);
-    }
-
-    /* Nav */
-    nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem 2rem;
-      border-bottom: 1px solid var(--surface-border);
-      background: rgba(8, 17, 31, 0.6);
-      backdrop-filter: blur(8px);
-      position: sticky;
-      top: 0;
-      z-index: 10;
-    }
-    nav .logo { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; }
-    nav .logo img { width: auto; height: 36px; border-radius: 8px; }
-    nav .logo span { font-size: 1.1rem; font-weight: 700; color: var(--text-primary); }
-    nav .nav-links { display: flex; gap: 1.5rem; }
-    nav .nav-links a { color: var(--text-secondary); text-decoration: none; font-size: 0.9rem; transition: color 0.2s; }
-    nav .nav-links a:hover { color: var(--brand-blue); }
-
-    /* Hero */
-    .hero {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
-      padding: 5rem 2rem 4rem;
-      gap: 1.5rem;
-    }
-    .hero-logo {
-      width: 30vh;
-      height: auto;
-      border-radius: 32px;
-    }
-    .badge {
-      display: inline-block;
-      background: rgba(76, 178, 255, 0.12);
-      border: 1px solid rgba(76, 178, 255, 0.35);
-      color: var(--brand-blue);
-      font-size: 0.75rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      padding: 0.3rem 0.8rem;
-      border-radius: 999px;
-    }
-    .badge-danger {
-      background: rgba(242, 78, 94, 0.15);
-      border-color: rgba(242, 78, 94, 0.35);
-      color: var(--brand-red);
-    }
-    .hero h1 {
-      font-size: clamp(2rem, 5vw, 3.2rem);
-      font-weight: 800;
-      line-height: 1.1;
-      max-width: 700px;
-    }
-    .hero h1 span { color: var(--brand-blue); }
-    .hero p {
-      font-size: 1.1rem;
-      color: var(--text-secondary);
-      max-width: 560px;
-      line-height: 1.6;
-    }
-    .hero-actions { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: var(--brand-blue);
-      color: #08111F;
-      font-weight: 700;
-      font-size: 1rem;
-      padding: 0.75rem 1.75rem;
-      border-radius: 12px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s;
-    }
-    .btn-primary:hover { opacity: 0.88; transform: translateY(-1px); }
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      background: transparent;
-      color: var(--text-secondary);
-      font-weight: 600;
-      font-size: 1rem;
-      padding: 0.75rem 1.75rem;
-      border-radius: 12px;
-      border: 1px solid var(--surface-border);
-      text-decoration: none;
-      transition: border-color 0.2s, color 0.2s;
-    }
-    .btn-secondary:hover { border-color: var(--brand-blue); color: var(--brand-blue); }
-
-    /* Features */
-    .section { padding: 4rem 2rem; max-width: 1100px; margin: 0 auto; }
-    .section-label {
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--brand-blue);
-      margin-bottom: 0.5rem;
-    }
-    .section-title { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 800; margin-bottom: 0.5rem; }
-    .section-sub { color: var(--text-secondary); margin-bottom: 2.5rem; font-size: 1rem; }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 1.25rem;
-    }
-    .feature-card {
-      background: var(--surface);
-      border: 1px solid var(--surface-border);
-      border-radius: 16px;
-      padding: 1.5rem;
-    }
-    .feature-icon { font-size: 1.8rem; margin-bottom: 0.75rem; }
-    .feature-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 0.4rem; }
-    .feature-card p { font-size: 0.9rem; color: var(--text-secondary); line-height: 1.55; }
-
-    /* Steps */
-    .steps-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 1rem;
-    }
-    .step-card {
-      background: var(--surface);
-      border: 1px solid var(--surface-border);
-      border-radius: 14px;
-      padding: 1.25rem;
-      display: flex;
-      gap: 1rem;
-      align-items: flex-start;
-    }
-    .step-num {
-      background: rgba(76, 178, 255, 0.15);
-      color: var(--brand-blue);
-      font-weight: 800;
-      font-size: 0.85rem;
-      border-radius: 8px;
-      min-width: 32px;
-      height: 32px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .step-card h4 { font-size: 0.9rem; font-weight: 700; margin-bottom: 0.25rem; }
-    .step-card p { font-size: 0.82rem; color: var(--text-secondary); line-height: 1.5; }
-
-    /* Releases */
-    #releases { padding: 4rem 2rem; max-width: 800px; margin: 0 auto; }
-    .release-featured {
-      margin-bottom: 1.5rem;
-      background:
-        radial-gradient(circle at top right, rgba(76, 178, 255, 0.18), transparent 36%),
-        var(--surface);
-      border: 1px solid rgba(76, 178, 255, 0.45);
-      border-radius: 20px;
-      padding: 1.6rem;
-    }
-    .release-featured-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 1rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.85rem;
-    }
-    .release-kicker {
-      color: var(--brand-blue);
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      margin-bottom: 0.5rem;
-    }
-    .release-main-version {
-      font-size: clamp(2rem, 5vw, 3rem);
-      font-weight: 800;
-      line-height: 1;
-      margin-bottom: 0.35rem;
-    }
-    .release-subtitle {
-      color: var(--text-secondary);
-      font-size: 0.95rem;
-    }
-    .release-group {
-      margin-top: 2rem;
-    }
-    .release-group:first-child {
-      margin-top: 0;
-    }
-    .release-group-title {
-      display: flex;
-      align-items: center;
-      gap: 0.65rem;
-      margin-bottom: 0.85rem;
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
-    .release-group-sub {
-      color: var(--text-muted);
-      font-size: 0.82rem;
-      font-weight: 500;
-    }
-    .release-item {
-      background: var(--surface);
-      border: 1px solid var(--surface-border);
-      border-radius: 16px;
-      padding: 1.5rem;
-      margin-bottom: 1rem;
-    }
-    .release-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
-    .release-tag { color: var(--brand-blue); font-weight: 700; font-size: 1rem; }
-    .release-date { color: var(--text-muted); font-size: 0.8rem; }
-    .release-body { color: var(--text-secondary); font-size: 0.9rem; line-height: 1.6; white-space: pre-wrap; }
-    .release-body a { color: var(--brand-blue); }
-    .release-dl {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      margin-top: 0.75rem;
-      background: rgba(76, 178, 255, 0.12);
-      border: 1px solid rgba(76, 178, 255, 0.3);
-      color: var(--brand-blue);
-      padding: 0.4rem 0.9rem;
-      border-radius: 8px;
-      text-decoration: none;
-      font-size: 0.85rem;
-      font-weight: 600;
-      transition: background 0.2s;
-    }
-    .release-dl:hover { background: rgba(76, 178, 255, 0.2); }
-    #releases-loading { color: var(--text-muted); font-size: 0.9rem; padding: 1rem 0; }
-    .release-empty {
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      padding: 0.5rem 0 0;
-    }
-
-    /* Footer */
-    footer {
-      text-align: center;
-      padding: 2rem;
-      border-top: 1px solid var(--surface-border);
-      color: var(--text-muted);
-      font-size: 0.85rem;
-    }
-    footer a { color: var(--brand-blue); text-decoration: none; }
-
-    /* ── Responsive ───────────────────────────────────────────────────── */
-    @media (max-width: 640px) {
-      nav { padding: 0.75rem 1rem; }
-      nav .nav-links { display: none; }
-
-      .hero { padding: 3rem 1.25rem 2.5rem; gap: 1.25rem; }
-      .hero-logo { width: min(48vw, 180px); }
-      .hero h1 { font-size: clamp(1.6rem, 7vw, 2.2rem); }
-      .hero p { font-size: 1rem; }
-      .hero-actions { flex-direction: column; align-items: stretch; width: 100%; max-width: 320px; }
-      .btn-primary, .btn-secondary { justify-content: center; width: 100%; }
-
-      .section { padding: 2.5rem 1.25rem; }
-      .features-grid { grid-template-columns: 1fr; }
-      .steps-grid { grid-template-columns: 1fr; }
-
-      #releases { padding: 2.5rem 1.25rem; }
-      .release-header { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
-    }
-
-    /* prevent any element from causing horizontal overflow */
-    html, body { overflow-x: hidden; }
-    * { max-width: 100%; }
-    img { max-width: 100%; height: auto; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MBF Tools | Beat Saber mods for Meta Quest</title>
+  <meta name="description" content="Set up Beat Saber mods on your Quest, download custom maps and playlists, and get help in the headset with MBF Tools.">
+  <link rel="canonical" href="https://mbf.tools/">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="site.css">
+  <meta property="og:title" content="MBF Tools | Beat Saber mods for Meta Quest">
+  <meta property="og:description" content="Mod Beat Saber and manage your music library on Quest.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mbf.tools/">
+  <meta property="og:image" content="https://mbf.tools/assets/maps.webp">
+  <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
-
-<nav>
-  <a href="#" class="logo">
-    <img src="assets/long_logo.png" alt="MBF Tools logo" />
-  </a>
-  <div class="nav-links">
-    <a href="#features">Features</a>
-    <a href="#how-it-works">How it works</a>
-    <a href="#releases">Releases</a>
-    <a href="https://wiki.sm0ke.org" target="_blank" rel="noopener">Wiki</a>
-    <a href="https://github.com/SmokeSlate/MBF-Tools" target="_blank" rel="noopener">GitHub</a>
-  </div>
-</nav>
-
-<section class="hero">
-  <img class="hero-logo" src="assets/logo.png" alt="MBF Tools" />
-  <div id="hero-version-badge" class="badge">Loading current version…</div>
-  <h1>Beat Saber Modding,<br /><span>all on your Quest</span></h1>
-  <p>MBF Tools guides you through enabling developer mode, pairing wirelessly, and launching MBF — the complete on-headset modding setup in a single app.</p>
-  <div class="hero-actions">
-    <a id="download-btn" href="https://github.com/SmokeSlate/MBF-Tools/releases/latest/download/app-release.apk" class="btn-primary">
-      ⬇ Download APK
-    </a>
-    <a href="https://wiki.sm0ke.org/#/mbftools" class="btn-secondary">
-      📖 Full Guide
-    </a>
-  </div>
-</section>
-
-<div class="section" id="features">
-  <div class="section-label">Features</div>
-  <div class="section-title">Everything you need in one app</div>
-  <div class="section-sub">No separate tools, no terminal, no PC. MBF Tools handles the full setup flow on your headset.</div>
-
-  <div class="features-grid">
-    <div class="feature-card">
-      <div class="feature-icon">🧭</div>
-      <h3>Guided Setup Wizard</h3>
-      <p>Step-by-step instructions for enabling Android developer mode, turning on Wireless Debugging, and pairing your headset — with real-time status checks at every step.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🔗</div>
-      <h3>Wireless ADB Pairing</h3>
-      <p>Pair and connect to ADB wirelessly from inside the app using a 6-digit code. Automatic port detection included — no manual config needed.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🎮</div>
-      <h3>Integrated MBF Launcher</h3>
-      <p>Starts the upstream MBF native bridge locally and loads the live MBF web app in the built-in browser. Mods load faster and stay updated from the upstream source.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">🛟</div>
-      <h3>Live Support Hub</h3>
-      <p>Access the live FAQ and fix form from the wiki without leaving the app. Get answers to common problems while staying in setup.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">⚡</div>
-      <h3>Device Performance Controls</h3>
-      <p>Adjust CPU, GPU, and display refresh rate over ADB with one tap. Switch between Battery, Balanced, and Max presets instantly.</p>
-    </div>
-    <div class="feature-card">
-      <div class="feature-icon">📋</div>
-      <h3>Debug Log Sharing</h3>
-      <p>One-tap log export sends a diagnostic payload to support staff with a share code, making troubleshooting fast and accurate.</p>
-    </div>
-  </div>
-</div>
-
-<div class="section" id="how-it-works">
-  <div class="section-label">How it works</div>
-  <div class="section-title">Up and running in minutes</div>
-  <div class="section-sub">Follow the guided wizard on your headset — no computer, no ADB setup on your end.</div>
-
-  <div class="steps-grid">
-    <div class="step-card">
-      <div class="step-num">1</div>
+  <header>
+    <a href="./"><img class="brand" src="assets/brand.webp" alt="MBF Tools home"></a>
+    <nav aria-label="Main">
+      <a href="#features">Screenshots</a>
+      <a href="https://wiki.sm0ke.org/#/mbftools">Wiki</a>
+      <a class="button secondary" href="releases/index.html">All releases</a>
+      <a class="button secondary" href="beta/index.html">View betas</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
       <div>
-        <h4>Download &amp; install</h4>
-        <p>Sideload the APK from your Quest browser or via the download button above.</p>
-      </div>
-    </div>
-    <div class="step-card">
-      <div class="step-num">2</div>
-      <div>
-        <h4>Open the guided setup</h4>
-        <p>MBF Tools walks you through enabling Android dev mode step by step.</p>
-      </div>
-    </div>
-    <div class="step-card">
-      <div class="step-num">3</div>
-      <div>
-        <h4>Pair wirelessly</h4>
-        <p>Enter the 6-digit ADB pairing code when prompted. The app detects ports automatically.</p>
-      </div>
-    </div>
-    <div class="step-card">
-      <div class="step-num">4</div>
-      <div>
-        <h4>Launch MBF</h4>
-        <p>Tap Launch MBF In This App — the mod loader opens in the built-in browser, ready to mod Beat Saber.</p>
-      </div>
-    </div>
-  </div>
-</div>
-
-<section id="releases" style="max-width:800px;margin:0 auto;padding:4rem 2rem;">
-  <div class="section-label">Changelog</div>
-  <div class="section-title">Release Notes</div>
-  <div class="section-sub">Stable releases stay pinned at the top. Betas are listed separately below.</div>
-  <div id="stable-release"></div>
-  <div id="releases-list">
-    <div id="releases-loading">Loading release notes…</div>
-  </div>
-</section>
-
-<footer>
-  <p>
-    MBF Tools by <a href="https://sm0ke.org" target="_blank" rel="noopener">SmokeSlate</a> ·
-    <a href="https://github.com/SmokeSlate/MBF-Tools" target="_blank" rel="noopener">GitHub</a> ·
-    <a href="https://d.sm0ke.org" target="_blank" rel="noopener">Discord</a> ·
-    GNU Affero General Public License v3.0
-  </p>
-  <p style="margin-top:0.5rem;font-size:0.78rem;">
-    Not affiliated with Meta, Beat Games, or the BSMG.
-  </p>
-</footer>
-
-<script>
-  function escapeHtml(value) {
-    return String(value || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-  }
-
-  function formatBody(markdown) {
-    return escapeHtml(markdown || 'No release notes.')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-      .replace(/^### (.+)/gm, '<strong>$1</strong>')
-      .replace(/^## (.+)/gm, '<strong>$1</strong>');
-  }
-
-  function formatDate(value) {
-    return new Date(value).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  }
-
-  function extractMainVersion(tag) {
-    const cleanTag = String(tag || '').replace(/^v/i, '').trim();
-    const match = cleanTag.match(/\d+\.\d+/);
-    return match ? match[0] : (cleanTag || 'Unknown');
-  }
-
-  function findApkAsset(release) {
-    return (release.assets || []).find(asset => asset.name.endsWith('.apk')) || null;
-  }
-
-  function renderReleaseCard(release) {
-    const apk = findApkAsset(release);
-    const dlHtml = apk
-      ? `<a class="release-dl" href="${apk.browser_download_url}">⬇ Download APK</a>`
-      : `<a class="release-dl" href="${release.html_url}" target="_blank" rel="noopener">View on GitHub</a>`;
-    const betaBadge = release.prerelease
-      ? ' <span class="badge badge-danger" style="font-size:0.7rem;vertical-align:middle;">beta</span>'
-      : '';
-
-    return `
-      <div class="release-item">
-        <div class="release-header">
-          <span class="release-tag">${escapeHtml(release.tag_name)}${betaBadge}</span>
-          <span class="release-date">${formatDate(release.published_at)}</span>
+        <p class="label">MBF Tools for Meta Quest</p>
+        <h1>Mod Beat Saber<br><em>on your Quest.</em></h1>
+        <p>Set up mods, find custom songs and launch Beat Saber without leaving your headset. MBF Tools is free and works without a PC.</p>
+        <div class="actions" id="releases">
+          <!-- download --><a class="button" href="https://github.com/SmokeSlate/MBF-Tools/releases/latest/download/app-release.apk">Download release APK</a><!-- /download -->
+          <a class="button tutorial" href="#how-it-works">Setup tutorial</a>
         </div>
-        <div class="release-body">${formatBody(release.body)}</div>
-        ${dlHtml}
       </div>
-    `;
-  }
+      <figure>
+        <a href="assets/maps.webp"><img src="assets/maps.webp" width="1728" height="1080" alt="Maps in Manage Game, sorted by rating, with BeatSaver cover art and install buttons"></a>
+        <figcaption>Manage Game / Maps · MBF Tools 4.0</figcaption>
+      </figure>
+    </section>
 
-  function renderFeaturedRelease(release) {
-    const heroBadge = document.getElementById('hero-version-badge');
-    const stableRelease = release && !release.prerelease ? release : null;
-    const mainVersion = extractMainVersion(release?.tag_name);
-    heroBadge.textContent = stableRelease
-      ? `Current Stable • ${mainVersion}`
-      : `Latest Beta • ${mainVersion}`;
-    heroBadge.className = stableRelease ? 'badge' : 'badge badge-danger';
-
-    if (!release) {
-      return '<p class="release-empty">No releases are available yet.</p>';
-    }
-
-    const apk = findApkAsset(release);
-    const actionUrl = apk ? apk.browser_download_url : release.html_url;
-    const actionLabel = apk ? '⬇ Download This Build' : 'View on GitHub';
-    const subtitle = stableRelease
-      ? `Stable channel pinned here even when newer betas exist. Latest tag: ${release.tag_name}`
-      : `No stable release is published yet. Showing the newest beta build instead.`;
-
-    return `
-      <div class="release-featured">
-        <div class="release-featured-top">
-          <div>
-            <div class="release-kicker">${stableRelease ? 'Main Version' : 'Beta Preview'}</div>
-            <div class="release-main-version">${escapeHtml(mainVersion)}</div>
-            <div class="release-subtitle">${escapeHtml(subtitle)}</div>
-          </div>
-          <a class="release-dl" href="${actionUrl}" ${apk ? '' : 'target="_blank" rel="noopener"'}>
-            ${actionLabel}
-          </a>
-        </div>
-        <div class="release-body">${formatBody(release.body)}</div>
+    <section id="how-it-works" class="guide">
+      <div>
+        <p class="label">Setup tutorial</p>
+        <h2>How to mod Beat Saber on Quest</h2>
+        <p>Open Beat Saber once on the headset owner's account. Back up your saves before you start. Setup can reinstall the game and copies up to five shared save files. It skips private app data, custom mods and music packs.</p>
+        <a href="https://wiki.sm0ke.org/#/mbftools" class="button secondary">Read the full guide</a>
       </div>
-    `;
-  }
+      <ol>
+        <li><strong>Install MBF Tools</strong>Open mbf.tools in the Quest browser. Download the APK, open it in Files and follow the installer prompts.</li>
+        <li><strong>Pair your Quest</strong>Launch MBF Tools from Unknown Sources. Follow the guide to enable developer mode and wireless debugging, then enter the six-digit pairing code.</li>
+        <li><strong>Choose Mod Beat Saber</strong>Follow the version check and wait for Manage Game to open. Launch Beat Saber to check that it reaches the menu. For manual setup, open Advanced and choose Open MBF.</li>
+      </ol>
+    </section>
 
-  function renderReleaseGroup(title, subtitle, releases) {
-    if (!releases.length) {
-      return '';
-    }
-
-    return `
-      <div class="release-group">
-        <div class="release-group-title">
-          <span>${title}</span>
-          ${subtitle ? `<span class="release-group-sub">${subtitle}</span>` : ''}
-        </div>
-        ${releases.map(renderReleaseCard).join('')}
+    <section id="features">
+      <p class="label">Inside MBF Tools 4.0</p>
+      <h2>Manage your mods and music</h2>
+      <p>Select a screenshot to see it full size.</p>
+      <div class="gallery">
+        <article>
+          <a href="assets/setup.webp"><img src="assets/setup.webp" width="1728" height="1080" loading="lazy" alt="Setup at 59% while enabling recommended mods and dependencies"></a>
+          <h3>Mod Beat Saber</h3>
+          <p>Setup checks whether your copy can move to Beat Saber 1.40.8_7379. Follow the install log as the app enables the recommended mods.</p>
+        </article>
+        <article>
+          <a href="assets/mods.webp"><img src="assets/mods.webp" width="1728" height="1080" loading="lazy" alt="Installed mods with individual on and off switches"></a>
+          <h3>Choose your mods</h3>
+          <p>Switch individual mods on or off in Manage Game. Use Import Files to add a mod you already downloaded.</p>
+        </article>
+        <article>
+          <a href="assets/add.webp"><img src="assets/add.webp" width="1728" height="1080" loading="lazy" alt="Add Mods catalog with version numbers, descriptions and install buttons"></a>
+          <h3>Find compatible mods</h3>
+          <p>Search Add Mods by name or author. MBF Tools checks BSQMods for compatible releases and keeps the last list available offline.</p>
+        </article>
+        <article>
+          <a href="assets/model.webp"><img src="assets/model.webp" width="1728" height="1080" loading="lazy" alt="GalaxySwords preview with the download size and required Custom Models mod"></a>
+          <h3>Preview custom models</h3>
+          <p>Browse Quest sabers, notes and walls from BeatMods. Open a model to see how it looks and which mods it needs.</p>
+        </article>
+        <article>
+          <a href="assets/playlists.webp"><img src="assets/playlists.webp" width="1728" height="1080" loading="lazy" alt="BeatSaver playlists sorted by latest, with cover art and map counts"></a>
+          <h3>Browse playlists</h3>
+          <p>Search BeatSaver for a playlist or browse the latest uploads. Select a cover to see the track list.</p>
+        </article>
+        <article>
+          <a href="assets/playlist.webp"><img src="assets/playlist.webp" width="1728" height="1080" loading="lazy" alt="All three tracks in a BeatSaver playlist marked Installed"></a>
+          <h3>Download a playlist</h3>
+          <p>Pick a BeatSaver playlist and MBF Tools downloads the songs you're missing. Pause after any track and resume later.</p>
+        </article>
       </div>
-    `;
-  }
+    </section>
 
-  async function loadReleases() {
-    const container = document.getElementById('releases-list');
-    const stableContainer = document.getElementById('stable-release');
-    const loading = document.getElementById('releases-loading');
-    try {
-      const res = await fetch('https://api.github.com/repos/SmokeSlate/MBF-Tools/releases', {
-        headers: { Accept: 'application/vnd.github+json' }
-      });
-      if (!res.ok) throw new Error('GitHub API error');
-      const releases = (await res.json()).filter(r => !r.draft);
-      loading.remove();
+    <section id="support">
+      <h2>Need help?</h2>
+      <p>Open Support and Debug to check your logs on the headset. You can share a code in <a href="https://d.sm0ke.org">Discord</a> or ask for help in the app. You choose which steps to run.</p>
+      <p>Review your report before choosing Send Log. Anyone with the link can read it for up to 30 days.</p>
+    </section>
 
-      if (!releases.length) {
-        container.innerHTML = '<p style="color:var(--text-muted)">No releases yet.</p>';
-        return;
-      }
-
-      const stableReleases = releases.filter(r => !r.prerelease);
-      const betaReleases = releases.filter(r => r.prerelease);
-      const featuredRelease = stableReleases[0] || releases[0];
-
-      stableContainer.innerHTML = renderFeaturedRelease(featuredRelease);
-
-      const featuredStableTag = stableReleases[0]?.tag_name;
-      const additionalStableReleases = stableReleases
-        .filter((release, index) => index > 0 || release.tag_name !== featuredStableTag)
-        .slice(0, 5);
-      const recentBetaReleases = betaReleases.slice(0, 8);
-
-      const sections = [];
-      if (additionalStableReleases.length) {
-        sections.push(renderReleaseGroup('More Stable Releases', 'Older public releases', additionalStableReleases));
-      }
-      if (recentBetaReleases.length) {
-        sections.push(renderReleaseGroup('Recent Betas', 'Preview builds kept separate from stable', recentBetaReleases));
-      }
-
-      container.innerHTML = sections.join('') || '<p class="release-empty">Only one release is published so far.</p>';
-
-      const latestStableApk = findApkAsset(featuredRelease);
-      if (latestStableApk) {
-        const downloadBtn = document.getElementById('download-btn');
-        downloadBtn.href = latestStableApk.browser_download_url;
-        downloadBtn.innerHTML = `⬇ Download ${extractMainVersion(featuredRelease.tag_name)} APK`;
-      }
-    } catch (e) {
-      loading.textContent = 'Could not load release notes. Visit the GitHub releases page for the latest download.';
-      document.getElementById('hero-version-badge').textContent = 'View Releases on GitHub';
-    }
-  }
-
-  loadReleases();
-</script>
-
+  </main>
+  <footer>
+    <p>MBF Tools by <a href="https://sm0ke.org">SmokeSlate</a> · <a href="https://github.com/SmokeSlate/MBF-Tools">GitHub</a> · <a href="https://d.sm0ke.org">Discord</a> · AGPL v3.0</p>
+    <p>Independent project. Unaffiliated with Meta, Beat Games or BSMG.</p>
+  </footer>
 </body>
 </html>

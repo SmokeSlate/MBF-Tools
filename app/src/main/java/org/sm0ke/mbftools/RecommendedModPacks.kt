@@ -1,6 +1,6 @@
 package org.sm0ke.mbftools
 
-data class RecommendedMod(val id: String, val displayName: String)
+data class RecommendedMod(val id: String, val displayName: String, val asset: String? = null)
 
 data class RecommendedModPack(
         val title: String,
@@ -23,10 +23,7 @@ object RecommendedModPacks {
     private val modernPack =
             listOf(
                     RecommendedMod(id = "BetterSongSearch", displayName = "BetterSongSearch"),
-                    RecommendedMod(id = "bsl", displayName = "Better Song List"),
-                    RecommendedMod(id = "SongDownloader", displayName = "SongDownloader"),
-                    RecommendedMod(id = "BeatLeader", displayName = "BeatLeader"),
-                    RecommendedMod(id = "transitions", displayName = "Transitions")
+                    RecommendedMod(id = "BeatLeader", displayName = "BeatLeader")
             )
 
     private val pack1408_7379 =
@@ -39,31 +36,40 @@ object RecommendedModPacks {
                     RecommendedMod(id = "unicode", displayName = "Unicode"),
                     RecommendedMod(id = "BeatLeader", displayName = "BeatLeader"),
                     RecommendedMod(id = "BetterSongSearch", displayName = "BetterSongSearch"),
-                    RecommendedMod(id = "chroma", displayName = "Chroma"),
                     RecommendedMod(id = "custommodels", displayName = "Custom Models"),
                     RecommendedMod(id = "graphicstweaks", displayName = "GraphicsTweaks"),
                     RecommendedMod(id = "HitScoreVisualizer", displayName = "HitScoreVisualizer"),
                     RecommendedMod(id = "IntroSkip", displayName = "Intro Skip"),
+                    RecommendedMod("LiteralFix", "Literal Fix (experimental)",
+                            if (BuildConfig.HAS_LITERAL_FIX) "LiteralFix-0.1.1.qmod" else null),
+                    RecommendedMod("replay", "Replay"),
+                    RecommendedMod("BetterHaptics", "BetterHaptics"),
+                    RecommendedMod("chatplex-sdk-bs", "ChatPlex SDK"),
+                    RecommendedMod("qbeatsaberplus-multiplayer", "QBeatSaberPlus Multiplayer"),
+                    RecommendedMod("chroma", "Chroma"),
+                    RecommendedMod("NoodleExtensions", "Noodle Extensions"),
                     RecommendedMod(id = "MappingExtensions", displayName = "Mapping Extensions"),
-                    RecommendedMod(id = "NoodleExtensions", displayName = "NoodleExtensions"),
                     RecommendedMod(id = "NoPromo", displayName = "NoPromo"),
                     RecommendedMod(id = "playlistdownloader", displayName = "PlaylistDownloader"),
                     RecommendedMod(id = "playlistmanager", displayName = "PlaylistManager"),
-                    RecommendedMod(
-                            id = "qbeatsaberplus-multiplayer",
-                            displayName = "QBeatSaberPlus-Multiplayer"
-                    ),
                     RecommendedMod(id = "RecentlyPlayed", displayName = "RecentlyPlayed"),
-                    RecommendedMod(id = "replay", displayName = "Replay")
             )
 
     private const val pack1408_7379QmodFileName = "mods.qmod"
 
+    // Dependency manifest only. MBF downloads the original mods at install time.
     private const val pack1408_7379QmodBase64 =
-            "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"
+            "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"
 
     private val packsByVersion =
             mapOf(
+                    "1.45.3_30054" to
+                            RecommendedModPack(
+                                    title = "Recommended Essentials",
+                                    versionTag = "1.45.3_30054",
+                                    mods = modernPack +
+                                            RecommendedMod(id = "bsl", displayName = "Better Song List")
+                            ),
                     "1.40.8_7379" to
                             RecommendedModPack(
                                     title = "Recommended Mods for 1.40.8_7379",
@@ -82,7 +88,8 @@ object RecommendedModPacks {
                             RecommendedModPack(
                                     title = "Recommended Essentials",
                                     versionTag = "1.40.6_6407",
-                                    mods = modernPack
+                                    mods = modernPack +
+                                            RecommendedMod(id = "transitions", displayName = "Transitions")
                             ),
                     "1.40.4_5283" to
                             RecommendedModPack(
@@ -103,6 +110,8 @@ object RecommendedModPacks {
         packsByVersion[normalized]?.let { return it }
 
         val versionName = versionNameOf(normalized)
+        // Never offer the native patch for an unverified build of 1.40.8.
+        if (versionName == "1.40.8") return null
         val byVersionName =
                 packsByVersion.entries.filter { versionNameOf(it.key) == versionName }.map { it.value }
         if (byVersionName.size == 1) {

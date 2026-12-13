@@ -1,0 +1,100 @@
+:root {
+  color-scheme: dark;
+  --mint: #80f0d2;
+  --panel: #171e2b;
+  --muted: #acb9ce;
+  --line: #2a3446;
+  background: #0b101a;
+  color: #f4f6ff;
+  font: 17px/1.6 system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: auto; width: min(1160px, 90%) }
+header, nav, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem }
+header { justify-content: space-between; padding: 1.4rem 0 }
+.brand { width: 164px; display: block }
+nav a { color: inherit; text-decoration: none; font-size: .93rem; font-weight: 600 }
+a { color: var(--mint); text-underline-offset: .22em }
+a:hover { color: white; text-decoration: underline }
+:focus-visible { outline: 3px solid white; outline-offset: 5px }
+section, footer { border-top: 1px solid var(--line); padding: clamp(2rem, 5vw, 4rem) 0 }
+h1, h2, h3 { letter-spacing: -.04em; line-height: 1.1; margin: 0 }
+h1 { font-size: clamp(2.25rem, 4.7vw, 3.8rem) }
+h2 { font-size: clamp(1.9rem, 4vw, 2.65rem) }
+h3 { font-size: 1.35rem; margin: 1.3rem 0 .6rem }
+em, .label { color: var(--mint); font-style: normal }
+.label { text-transform: uppercase; font-size: .8rem; letter-spacing: .1em; font-weight: 700; margin: 0 0 .9rem }
+p, li, figcaption, time, .version { color: var(--muted) }
+p { margin: 1rem 0 }
+.hero, .guide, .gallery { display: grid; grid-template-columns: 4fr 5fr; gap: 5%; align-items: center }
+.hero { padding-block: clamp(2rem, 5vw, 4rem) }
+.hero p:not(.label) { max-width: 42ch; font-size: 1.1rem }
+.actions { margin: 1.8rem 0 1rem; gap: .8rem }
+.button {
+  display: inline-block;
+  padding: .85rem 1.35rem;
+  border-radius: 12px;
+  background: var(--mint);
+  color: #072922;
+  font-weight: 700;
+  text-decoration: none;
+}
+.hero .button { padding-inline: 1rem }
+.tutorial { background: transparent; color: var(--mint); box-shadow: inset 0 0 0 2px var(--mint) }
+.hero .version { order: 1; flex-basis: 100% }
+.button:hover { color: #072922; background: #acf9e6; text-decoration: none }
+figure { margin: 0 }
+figure img, article img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  outline: 1px solid #344055;
+}
+figure img { box-shadow: 0 20px 70px #0006, 0 0 80px #80f0d20d }
+figure a:hover img, article a:hover img { outline-color: var(--mint) }
+figcaption, .version, footer, time { font-size: .86rem }
+figcaption { margin-top: .75rem; text-align: center }
+.gallery { grid-template-columns: 1fr 1fr; align-items: start; gap: 2.6rem 2rem; margin-top: 2rem }
+article p { margin: 0 }
+.guide { align-items: start }
+ol { margin: 0; padding: 1.5rem 2rem 1.5rem 3.3rem; background: var(--panel); border-radius: 14px }
+li { padding-left: .45rem }
+li + li { margin-top: 1.3rem }
+li::marker, summary::marker { color: var(--mint); font-weight: bold }
+strong { color: white; display: block }
+.archive, #support { max-width: 840px; margin: auto }
+.channels, .release-head { display: flex; gap: .8rem; flex-wrap: wrap; align-items: center }
+.channels { margin: 1rem 0 1.4rem }
+.secondary { color: var(--mint); background: #242e41; padding: .6rem 1rem }
+.release { margin-top: 1rem; padding: 1.25rem; background: var(--panel); border-radius: 14px }
+.release-head { justify-content: space-between }
+.release h3 { margin: 0; overflow-wrap: anywhere }
+.release .button { padding: .55rem 1rem; font-size: .95rem }
+.archive h2 { margin-bottom: 1rem }
+.release time { display: block; margin-top: .25rem }
+.release summary { color: var(--mint); padding-bottom: 0 }
+.notes { margin-top: 1rem }
+summary { cursor: pointer; padding: 1rem 0; font-weight: bold }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 1rem }
+footer { text-align: center }
+footer p { margin: .25rem }
+@media (min-width: 851px) and (max-width: 1080px), (max-width: 420px) {
+  .hero .button { width: 100%; text-align: center }
+}
+@media (max-width: 850px) {
+  .hero, .guide { grid-template-columns: 1fr; gap: 2rem }
+  .hero p:not(.label) { max-width: 60ch }
+  h1 { font-size: clamp(2.15rem, 8vw, 3.6rem) }
+}
+@media (max-width: 650px) {
+  :root { font-size: 16px }
+  .gallery { grid-template-columns: 1fr }
+  header { justify-content: center }
+  nav { gap: .6rem; justify-content: center }
+  nav .secondary { padding: .55rem .7rem }
+  ol { padding: 1.2rem 1.2rem 1.2rem 2.4rem }
+}
+@media (max-width: 500px) {
+  nav { display: grid; grid-template-columns: 1fr 1fr; text-align: center; width: 100% }
+}

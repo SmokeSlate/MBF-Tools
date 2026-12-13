@@ -1,168 +1,31 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/bg_app_gradient"
-    android:fillViewport="true">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="24dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_panel"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="24dp">
-
-            <ImageView
-                android:layout_width="0dp"
-                android:layout_height="420dp"
-                android:layout_weight="5"
-                android:adjustViewBounds="true"
-                android:contentDescription="@string/wireless_required_image_caption"
-                android:scaleType="fitCenter"
-                android:src="@drawable/guide_step_dev_options" />
-
-            <Space
-                android:layout_width="20dp"
-                android:layout_height="wrap_content" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="6"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_chip"
-                    android:paddingLeft="12dp"
-                    android:paddingTop="8dp"
-                    android:paddingRight="12dp"
-                    android:paddingBottom="8dp"
-                    android:text="@string/wireless_required_chip"
-                    android:textColor="@color/success_chip_text"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/wireless_required_title"
-                    android:textColor="@color/text_primary"
-                    android:textSize="30sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/wireless_required_body"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="16sp" />
-
-                <TextView
-                    android:id="@+id/txtWirelessRequiredDetail"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:background="@drawable/bg_panel_secondary"
-                    android:padding="16dp"
-                    android:textColor="@color/text_muted"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/wireless_required_hint"
-                    android:textColor="@color/text_muted"
-                    android:textSize="13sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnWirelessRequiredOpenDeveloperSettings"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_button_primary"
-                        android:minHeight="56dp"
-                        android:text="@string/action_open_developer_settings"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary" />
-
-                    <Space
-                        android:layout_width="12dp"
-                        android:layout_height="wrap_content" />
-
-                    <Button
-                        android:id="@+id/btnWirelessRequiredRetry"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_button_secondary"
-                        android:minHeight="56dp"
-                        android:text="@string/wireless_required_action_retry"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" style="@style/StudioScreen" android:orientation="vertical">
+    <include layout="@layout/studio_nav"/>
+    <TextView style="@style/StudioStatus" android:layout_marginStart="30dp" android:layout_marginEnd="30dp" android:layout_marginTop="18dp" android:text="@string/wireless_required_chip"/>
+    <TextView style="@style/StudioTitle" android:layout_marginStart="30dp" android:layout_marginEnd="30dp" android:layout_marginTop="4dp" android:text="@string/wireless_required_title"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginStart="30dp" android:layout_marginEnd="30dp" android:layout_marginTop="16dp" android:layout_marginBottom="26dp">
+        <LinearLayout style="@style/StudioCard" android:orientation="vertical" android:layout_weight="1.4">
+            <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <TextView style="@style/StudioBody" android:textSize="18sp" android:textColor="#F4F6FF" android:text="@string/wireless_required_body"/>
+                    <TextView style="@style/StudioBody" android:layout_marginTop="12dp" android:text="@string/wireless_required_hint"/>
+                    <TextView android:id="@+id/txtWirelessRequiredDetail" style="@style/StudioStatus" android:layout_marginTop="16dp"/>
+                    <Button android:id="@+id/btnWirelessRequiredOpenDeveloperSettings" style="@style/StudioPrimary" android:layout_width="match_parent"
+                        android:layout_marginTop="20dp" android:text="@string/open_wireless_debug"/>
+                    <Button android:id="@+id/btnWirelessRequiredRetry" style="@style/StudioAction" android:layout_width="match_parent"
+                        android:layout_marginTop="10dp" android:text="@string/wireless_required_action_retry"/>
                 </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnWirelessRequiredGuide"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_button_ghost"
-                        android:minHeight="52dp"
-                        android:text="@string/home_action_guide"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary" />
-
-                    <Space
-                        android:layout_width="12dp"
-                        android:layout_height="wrap_content" />
-
-                    <Button
-                        android:id="@+id/btnWirelessRequiredAdvanced"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_button_ghost"
-                        android:minHeight="52dp"
-                        android:text="@string/guide_action_advanced_small"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary" />
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/btnWirelessRequiredShareLogs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_button_ghost"
-                    android:minHeight="52dp"
-                    android:text="@string/action_share_debug_logs"
-                    android:textAllCaps="false"
-                    android:textColor="@color/text_primary" />
+            </ScrollView>
+            <LinearLayout style="@style/StudioRow">
+                <Button android:id="@+id/btnWirelessRequiredGuide" style="@style/StudioRowAction" android:text="@string/home_action_guide"/>
+                <Button android:id="@+id/btnWirelessRequiredAdvanced" style="@style/StudioRowAction" android:text="@string/guide_action_advanced_small"/>
+                <Button android:id="@+id/btnWirelessRequiredShareLogs" style="@style/StudioRowAction" android:text="@string/action_share_debug_logs"/>
             </LinearLayout>
         </LinearLayout>
+        <LinearLayout style="@style/StudioCard" android:orientation="vertical" android:layout_marginStart="18dp" android:padding="14dp">
+            <ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="fitCenter"
+                android:src="@drawable/guide_step_dev_options" android:contentDescription="@string/wireless_required_image_caption"/>
+            <TextView style="@style/StudioBody" android:gravity="center" android:layout_marginTop="10dp" android:text="@string/guide_caption_dev_settings"/>
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</LinearLayout>
