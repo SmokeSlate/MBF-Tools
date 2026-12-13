@@ -4,7 +4,7 @@
 
 Choose **Mod Beat Saber** to install the recommended mods for Beat Saber 1.40.8_7379. Setup checks for a downgrade path, shows progress, estimated time remaining and install logs, then opens **Manage Game** after verifying the installation. If a downgrade is unavailable, follow the release channel instructions and retry. Manual MBF is still available under **Advanced**.
 
-The recommended pack includes BetterHaptics, QBeatSaberPlus Multiplayer and its ChatPlex SDK dependency. Keep Literal Fix enabled when using Chroma 2.10.3 and Noodle Extensions 1.6.3. Builds with Literal Fix 0.1.1 also install Replay 0.5.2. Version 0.1.0 lacks the Replay startup fix.
+The recommended pack includes Replay 0.5.2, BetterHaptics, QBeatSaberPlus Multiplayer and ChatPlex SDK. Setup installs [Literal Fix 0.1.1](https://github.com/SmokeSlate/BSlitFix/releases/tag/v0.1.1) to address startup crashes in Replay, Chroma, Noodle Extensions, Custom Models and PlaylistCore. To upgrade an existing pack, close Beat Saber and choose **Mod Beat Saber** in Advanced.
 
 **Back up your saves before starting.** Setup can reinstall Beat Saber. It copies up to five shared save files to `/sdcard/MBFTools/Backups`. If the game and PlayerDataKeeper disagree, setup backs up both and asks which saves to use. This backup excludes Android app-private data, custom mods and downloaded music packs.
 

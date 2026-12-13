@@ -3,7 +3,7 @@ package org.sm0ke.mbftools
 internal const val GAME = "com.beatgames.beatsaber"
 internal const val TARGET = GuidedMbfAutomation.TARGET_VERSION_TAG
 internal const val PACK_ID = "MBF_Tools_RecMod_1.40.8_7379"
-internal val PACK_VERSION = if (BuildConfig.HAS_REPLAY_FIX) "1.0.6" else "1.0.5"
+internal const val PACK_VERSION = "1.0.7"
 internal val targetPack get() = requireNotNull(RecommendedModPacks.forVersion(TARGET))
 
 internal enum class SetupRoute { PATCH, DOWNGRADE, MODS, CHANNEL, MANUAL }
@@ -37,6 +37,12 @@ internal fun gameCrashFrames(log: String): String {
     return frames.joinToString("\n")
 }
 
+// Frame #01 offsets in the affected 1.40.8 releases. Other crashes need separate diagnosis.
+private val literalFixFrames = mapOf(
+    "chroma" to "333f44", "noodleextensions" to "2a5610", "replay" to "39a22c",
+    "custommodels" to "31e638", "playlistcore" to "3481c8"
+)
+
 internal data class HeadsetCheck(
     val model: String, val version: String, val developer: Boolean,
     val wireless: Boolean, val connected: Boolean, val installed: Boolean,
@@ -53,16 +59,25 @@ internal data class HeadsetCheck(
         if (installed && version.isNotBlank() && version != TARGET)
             add("One-click setup targets $TARGET. Check the installed version before adding mods.")
         if (gameLog.contains("SIGSEGV", true) || gameLog.contains("signal 11", true)) {
-            val matches = listOf("chroma", "replay", "noodleextensions", "playlistcore").filter {
+            val matches = literalFixFrames.keys.filter {
                 Regex("""(?im)^.*#\d+.*lib$it\.so\b""").containsMatchIn(gameLog)
             }
             val customTypes = Regex("""(?im)^.*#00\s+pc\s+\w+.*libcustom-types\.so\b""").containsMatchIn(gameLog)
             if (customTypes) {
                 add("The crash trace starts in Custom Types. Keep this core mod enabled. If Menu crashed after a song, try core mods only. Repeat the same song, then re-enable optional mods in small groups.")
             } else if (matches.isEmpty()) add("Native crash recorded. Start with core mods only and check the first crash frame.")
-            for (id in matches) add(if (id == "playlistcore")
-                "PlaylistCore appears in a crash. Keep this core mod enabled and turn off optional playlist mods."
-                else "$id appears in a crash. Disable it and dependent mods, then restart Beat Saber.")
+            for (id in matches) {
+                val startupOffset = literalFixFrames.getValue(id)
+                val knownCrash = version == TARGET && Regex(
+                    """(?im)#01\s+pc\s+0*$startupOffset\s+.*lib$id\.so\b"""
+                ).containsMatchIn(gameLog)
+                add(when {
+                    knownCrash -> "The $id crash matches a known startup issue. Keep core mods enabled. " +
+                        "Check that Literal Fix 0.1.1 is enabled or run Mod Beat Saber in Advanced to update it."
+                    id == "playlistcore" -> "PlaylistCore appears in a crash. Keep this core mod enabled and turn off optional playlist mods."
+                    else -> "$id appears in a crash. Disable it and dependent mods, then restart Beat Saber."
+                })
+            }
         }
         if (gameLog.contains("UnauthorizedAccessException", true) &&
             Regex("""(PlayerData|AvatarData|ControllerProfiles)\.dat""", RegexOption.IGNORE_CASE).containsMatchIn(gameLog)) {

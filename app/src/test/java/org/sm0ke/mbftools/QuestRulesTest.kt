@@ -41,6 +41,7 @@ class QuestRulesTest {
             assertTrue(patch.id in actual)
             java.util.zip.ZipFile(archive).use { zip ->
                 val meta = org.json.JSONObject(zip.getInputStream(zip.getEntry("mod.json")).reader().readText())
+                assertEquals("0.1.1",meta.getString("version"))
                 assertEquals(patch.id, meta.getString("id"))
                 assertEquals(archive.name, "LiteralFix-" + meta.getString("version") + ".qmod")
                 assertEquals(TARGET, meta.getString("packageVersion"))
@@ -53,15 +54,13 @@ class QuestRulesTest {
         assertTrue((actual - expected).all { it in QuestAgent.CORE_IDS })
         assertTrue(manifest.contains("\"version\":\"$PACK_VERSION\""))
         val deps = org.json.JSONObject(manifest).getJSONArray("dependencies").objects().associateBy { it.getString("id") }
-        val replay = archive.name == "LiteralFix-0.1.1.qmod"
-        assertEquals(replay, "replay" in expected)
+        assertTrue("replay" in expected)
         val fix = deps.getValue("LiteralFix")
-        assertEquals(if (replay) "=0.1.1" else "^0.1.0", fix.getString("version"))
-        if (replay) assertFalse(fix.has("downloadIfMissing"))
-        else assertTrue(fix.getString("downloadIfMissing").endsWith("/v0.1.0/LiteralFix-0.1.0.qmod"))
-        val pinned = mutableMapOf("chroma" to "2.10.3","NoodleExtensions" to "1.6.3",
+        assertEquals("=0.1.1",fix.getString("version"))
+        assertEquals("https://github.com/SmokeSlate/BSlitFix/releases/download/v0.1.1/LiteralFix-0.1.1.qmod",
+            fix.getString("downloadIfMissing"))
+        val pinned = mapOf("chroma" to "2.10.3","NoodleExtensions" to "1.6.3","replay" to "0.5.2",
             "qbeatsaberplus-multiplayer" to "6.4.5", "chatplex-sdk-bs" to "6.4.5", "BetterHaptics" to "0.2.2")
-        if (replay) pinned["replay"] = "0.5.2"
         for ((id,version) in pinned) {
             assertTrue(id in expected)
             val dep = deps.getValue(id)
@@ -95,6 +94,17 @@ class QuestRulesTest {
         assertTrue(frames.contains("libreplay.so"))
         assertFalse(frames.contains("other"))
         assertTrue(gameCrashFrames(raw.replace(GAME,"other.package")).isEmpty())
+    }
+
+    @Test fun literalFixGuidanceMatchesOnlyRecordedStartupFramesOnTheTargetBuild() {
+        val check = HeadsetCheck("Quest 3",TARGET,true,true,true,true,true,"","")
+        for ((id,offset) in mapOf("replay" to "39a22c", "playlistcore" to "3481c8", "chroma" to "333f44",
+            "custommodels" to "31e638", "noodleextensions" to "2a5610")) {
+            val crash = check.copy(gameLog="SIGSEGV\n#01 pc 0000000000$offset /game/lib$id.so")
+            assertTrue(crash.findings().single().contains("Literal Fix 0.1.1"))
+            assertTrue(crash.copy(version="1.45.3").findings().none { it.contains("Literal Fix") })
+            assertFalse(crash.copy(gameLog="SIGSEGV\n#01 pc 1234 /game/lib$id.so").findings().single().contains("Literal Fix"))
+        }
     }
 
     @Test fun checksUseCrashFramesNotInstalledModNames() {

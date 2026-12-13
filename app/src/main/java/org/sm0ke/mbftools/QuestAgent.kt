@@ -38,8 +38,7 @@ internal fun checkEffectSupport(id: String, version: String, installed: List<JSO
     val fixVersion = fix?.optString("version")
     check(version == supported) { "This build supports $id $supported." }
     check(fixVersion == "0.1.1" || (id != "replay" && fixVersion == "0.1.0")) {
-        if (id == "replay") "Install and enable Literal Fix 0.1.1 before using Replay."
-        else "Install and enable Literal Fix 0.1.0 or 0.1.1 before using $id."
+        "Enable Literal Fix 0.1.1 before using $id. To install it, open Advanced and choose Mod Beat Saber."
     }
 }
 
@@ -340,8 +339,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
             val asset = mod.asset ?: continue
             val percent = 82 + 6 * index / bundled.size
             val existing = installed.singleOrNull { it.getString("id") == mod.id }
-            val upgrade = mod.id == "LiteralFix" && BuildConfig.HAS_REPLAY_FIX &&
-                existing?.optString("version") == "0.1.0"
+            val upgrade = mod.id == "LiteralFix" && existing?.optString("version") == "0.1.0"
             if (existing == null || upgrade) {
                 progress.stage(InstallPhase.MODS, percent, "Adding ${mod.displayName}")
                 val bytes = context.assets.open(asset).use { it.readBytes() }
@@ -357,7 +355,11 @@ internal class QuestAgent private constructor(private val context: Context, priv
         progress.stage(InstallPhase.VERIFY, 97, "Checking the installed mods")
         val verified = status()
         check(verified.gameReady()) { "Core mods or loader could not be verified." }
-        val missing = missingRecommendations(verified.mods().filter { it.optBoolean("is_enabled") }.map { it.getString("id") }.toSet())
+        val enabled = verified.mods().filter { it.optBoolean("is_enabled") }
+        check(enabled.any { it.optString("id") == "LiteralFix" && it.optString("version") == "0.1.1" }) {
+            "Literal Fix 0.1.1 is required for Replay. Retry setup before launching Beat Saber."
+        }
+        val missing = missingRecommendations(enabled.map { it.getString("id") }.toSet())
         check(missing.isEmpty()) { "Could not enable ${missing.joinToString()}. Check Support and Debug." }
         progress.stage(InstallPhase.VERIFY, 100, "Game and recommended mods verified")
     }

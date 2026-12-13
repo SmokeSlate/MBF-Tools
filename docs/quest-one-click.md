@@ -14,11 +14,9 @@ Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launchi
 
 ### Recommended mods for 1.40.8
 
-The 1.0.5 pack includes BetterHaptics, QBeatSaberPlus Multiplayer, ChatPlex SDK, Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
+The 1.0.7 pack includes BetterHaptics, QBeatSaberPlus Multiplayer, ChatPlex SDK, Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
 
-Setup also includes Chroma 2.10.3 and Noodle Extensions 1.6.3 with [Literal Fix](https://github.com/SmokeSlate/BSlitFix). Keep Literal Fix enabled while using these releases. Mapping Extensions is a separate mod.
-
-Builds supplied with Literal Fix 0.1.1 use pack 1.0.6 and include Replay 0.5.2. This fix also covers startup crashes in Custom Models 1.2.1 and PlaylistCore 1.5.5. Builds using the published 0.1.0 fallback leave Replay out of setup. Add Mods checks for an active 0.1.1 before installing Replay.
+Setup downloads [Literal Fix 0.1.1](https://github.com/SmokeSlate/BSlitFix/releases/tag/v0.1.1) with Chroma 2.10.3, Noodle Extensions 1.6.3 and Replay 0.5.2. This release also addresses startup crashes in Custom Models 1.2.1 and PlaylistCore 1.5.5. Keep Literal Fix enabled. If you have 0.1.0, run **Mod Beat Saber** in Advanced to update the pack. Add Mods checks for an active 0.1.1 before installing Replay.
 
 In testing, a Quest crashed in Custom Types when returning to Menu after Accelerate. Repeating the song succeeded with multiplayer both off and on. If a Custom Types crash recurs, choose **Try core mods only** in Support and Debug, repeat the song and re-enable optional mods in small groups.
 

@@ -6,9 +6,7 @@ plugins {
 // A local checkout of the experimental mod must not change a release implicitly.
 def literalFixDir = providers.gradleProperty("literalFixDir").orNull
 def hasLiteralFix = literalFixDir != null
-def hasReplayFix = hasLiteralFix && new File(rootProject.file(literalFixDir), "LiteralFix-0.1.1.qmod").isFile()
-def literalFixVersion = hasReplayFix ? '0.1.1' : '0.1.0'
-def literalFix = hasLiteralFix ? new File(rootProject.file(literalFixDir), "LiteralFix-${literalFixVersion}.qmod") : null
+def literalFix = hasLiteralFix ? new File(rootProject.file(literalFixDir), "LiteralFix-0.1.1.qmod") : null
 if (hasLiteralFix && !literalFix.isFile()) {
     throw new GradleException("Missing Literal Fix archive at $literalFix")
 }
@@ -34,7 +32,6 @@ android {
         minSdk 21
         targetSdk 34
         buildConfigField "boolean", "HAS_LITERAL_FIX", hasLiteralFix.toString()
-        buildConfigField "boolean", "HAS_REPLAY_FIX", hasReplayFix.toString()
         versionCode 48
         versionName '4.0'
     }

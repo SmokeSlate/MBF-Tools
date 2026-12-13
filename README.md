@@ -40,7 +40,7 @@ Pages rebuilds both channels from main when a release changes. The separate MBF 
 
 ## Build locally
 
-Setup downloads Chroma, Noodle Extensions and [Literal Fix](https://github.com/SmokeSlate/BSlitFix) for Beat Saber 1.40.8. The default 1.0.5 pack works with Literal Fix 0.1.0. For Replay support, build Literal Fix 0.1.1 in its own repository. Pass `"-PliteralFixDir=../BSlitFix"` to Gradle or set `ORG_GRADLE_PROJECT_literalFixDir` to the directory containing the QMOD. The build prefers `LiteralFix-0.1.1.qmod` and selects pack 1.0.6 with Replay when present. A directory containing only `LiteralFix-0.1.0.qmod` selects pack 1.0.5.
+The default pack downloads [Literal Fix 0.1.1](https://github.com/SmokeSlate/BSlitFix/releases/tag/v0.1.1) and Replay 0.5.2 at setup time. To supply the same fix locally, pass `"-PliteralFixDir=../BSlitFix"` to Gradle or set `ORG_GRADLE_PROJECT_literalFixDir` to a directory containing `LiteralFix-0.1.1.qmod`.
 
 Stage the [verified MBF agent](web/README.md) for offline inclusion in the APK with
 `./scripts/stage-quest-agent.ps1 -AgentPath PATH_TO_BUILT_AGENT`. Without that asset, native setup
