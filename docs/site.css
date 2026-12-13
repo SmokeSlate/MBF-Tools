@@ -27,7 +27,7 @@ em, .label { color: var(--mint); font-style: normal }
 p, li, figcaption, time, .version { color: var(--muted) }
 p { margin: 1rem 0 }
 .hero, .guide, .gallery { display: grid; grid-template-columns: 4fr 5fr; gap: 5%; align-items: center }
-.hero { padding-block: clamp(3rem, 7vw, 6rem) }
+.hero { padding-block: clamp(2rem, 5vw, 4rem) }
 .hero p:not(.label) { max-width: 42ch; font-size: 1.1rem }
 .actions { margin: 1.8rem 0 1rem; gap: .8rem }
 .button {
@@ -39,6 +39,9 @@ p { margin: 1rem 0 }
   font-weight: 700;
   text-decoration: none;
 }
+.hero .button { padding-inline: 1rem }
+.tutorial { background: transparent; color: var(--mint); box-shadow: inset 0 0 0 2px var(--mint) }
+.hero .version { order: 1; flex-basis: 100% }
 .button:hover { color: #072922; background: #acf9e6; text-decoration: none }
 figure { margin: 0 }
 figure img, article img {
@@ -76,6 +79,9 @@ summary { cursor: pointer; padding: 1rem 0; font-weight: bold }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 1rem }
 footer { text-align: center }
 footer p { margin: .25rem }
+@media (min-width: 851px) and (max-width: 1080px), (max-width: 420px) {
+  .hero .button { width: 100%; text-align: center }
+}
 @media (max-width: 850px) {
   .hero, .guide { grid-template-columns: 1fr; gap: 2rem }
   .hero p:not(.label) { max-width: 60ch }
@@ -85,6 +91,10 @@ footer p { margin: .25rem }
   :root { font-size: 16px }
   .gallery { grid-template-columns: 1fr }
   header { justify-content: center }
-  nav { gap: .9rem; justify-content: center }
+  nav { gap: .6rem; justify-content: center }
+  nav .secondary { padding: .55rem .7rem }
   ol { padding: 1.2rem 1.2rem 1.2rem 2.4rem }
+}
+@media (max-width: 500px) {
+  nav { display: grid; grid-template-columns: 1fr 1fr; text-align: center; width: 100% }
 }

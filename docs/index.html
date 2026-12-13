@@ -20,9 +20,9 @@
     <a href="./"><img class="brand" src="assets/brand.webp" alt="MBF Tools home"></a>
     <nav aria-label="Main">
       <a href="#features">Screenshots</a>
-      <a href="#how-it-works">Setup</a>
-      <a href="releases/index.html">Releases</a>
       <a href="https://wiki.sm0ke.org/#/mbftools">Wiki</a>
+      <a class="button secondary" href="releases/index.html">All releases</a>
+      <a class="button secondary" href="beta/index.html">View betas</a>
     </nav>
   </header>
   <main>
@@ -33,12 +33,8 @@
         <p>Set up mods, find custom songs and launch Beat Saber without leaving your headset. MBF Tools is free and works without a PC.</p>
         <div class="actions" id="releases">
           <!-- download --><a class="button" href="https://github.com/SmokeSlate/MBF-Tools/releases/latest/download/app-release.apk">Download release APK</a><!-- /download -->
+          <a class="button tutorial" href="#how-it-works">Setup tutorial</a>
         </div>
-        <div class="channels">
-          <a class="button secondary" href="releases/index.html">All releases</a>
-          <a class="button secondary" href="beta/index.html">View betas</a>
-        </div>
-        <a href="#how-it-works">How to install on Quest</a>
       </div>
       <figure>
         <a href="assets/maps.webp"><img src="assets/maps.webp" width="1600" height="1050" alt="Maps in Manage Game, sorted by rating, with BeatSaver cover art and install buttons"></a>
@@ -46,9 +42,23 @@
       </figure>
     </section>
 
+    <section id="how-it-works" class="guide">
+      <div>
+        <p class="label">Setup tutorial</p>
+        <h2>How to mod Beat Saber on Quest</h2>
+        <p>Open Beat Saber once on the headset owner's account. Back up your saves before you start. Setup can reinstall the game and copies up to five shared save files. It skips private app data, custom mods and music packs.</p>
+        <a href="https://wiki.sm0ke.org/#/mbftools" class="button secondary">Read the full guide</a>
+      </div>
+      <ol>
+        <li><strong>Install MBF Tools</strong>Open mbf.tools in the Quest browser. Download the APK, open it in Files and follow the installer prompts.</li>
+        <li><strong>Pair your Quest</strong>Launch MBF Tools from Unknown Sources. Follow the guide to enable developer mode and wireless debugging, then enter the six-digit pairing code.</li>
+        <li><strong>Choose Mod Beat Saber</strong>Follow the version check and wait for Manage Game to open. Launch Beat Saber to check that it reaches the menu. For manual setup, open Advanced and choose Open MBF.</li>
+      </ol>
+    </section>
+
     <section id="features">
       <p class="label">Inside MBF Tools 4.0</p>
-      <h2>From setup to your first song</h2>
+      <h2>Manage your mods and music</h2>
       <p>Select a screenshot to see it full size.</p>
       <div class="gallery">
         <article>
@@ -72,20 +82,6 @@
           <p>Pick a BeatSaver playlist and MBF Tools downloads the songs you're missing. Pause after any track and resume later.</p>
         </article>
       </div>
-    </section>
-
-    <section id="how-it-works" class="guide">
-      <div>
-        <p class="label">Quest setup</p>
-        <h2>Before you start</h2>
-        <p>Install Beat Saber and open it once on the headset owner's account. Back up your saves. Setup can reinstall the game. It copies up to five shared save files. That leaves out private app data, custom mods and music packs.</p>
-        <a href="https://wiki.sm0ke.org/#/mbftools">Read the full guide</a>
-      </div>
-      <ol>
-        <li><strong>Install MBF Tools</strong>Open mbf.tools in the Quest browser. Download the APK, open it in Files and follow the installer prompts.</li>
-        <li><strong>Pair your Quest</strong>Launch MBF Tools from Unknown Sources. Follow the guide to enable developer mode and wireless debugging, then enter the six-digit pairing code.</li>
-        <li><strong>Choose Mod Beat Saber</strong>Follow the version check and wait for Manage Game to open. Launch Beat Saber to check that it reaches the menu. For manual setup, open Advanced and choose Open MBF.</li>
-      </ol>
     </section>
 
     <section id="support">
