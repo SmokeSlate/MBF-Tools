@@ -33,7 +33,7 @@ android {
         targetSdk 34
         buildConfigField "boolean", "HAS_LITERAL_FIX", hasLiteralFix.toString()
         versionCode 48
-        versionName '3.7.0'
+        versionName '4.0'
     }
 
     // Optional local copy of the independently built, SHA-256 pinned agent.
