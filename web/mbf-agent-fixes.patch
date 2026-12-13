@@ -183,7 +183,7 @@ index 65d3990..c81327b 100644
          }
  
 diff --git a/mbf-agent/src/patching.rs b/mbf-agent/src/patching.rs
-index 12e4c17..ce3b92e 100644
+index 12e4c17..6535253 100644
 --- a/mbf-agent/src/patching.rs
 +++ b/mbf-agent/src/patching.rs
 @@ -1,12 +1,12 @@
@@ -217,7 +217,7 @@ index 12e4c17..ce3b92e 100644
      libunity_path: Option<PathBuf>,
      temp_apk_path: &Path,
      obb_paths: Vec<PathBuf>,
-@@ -159,11 +161,16 @@ fn patch_and_reinstall(
+@@ -159,11 +161,22 @@ fn patch_and_reinstall(
          }
      }
  
@@ -234,10 +234,16 @@ index 12e4c17..ce3b92e 100644
 +            "The modded APK installed, but restoring its OBB failed. Patch files are in {}",
 +            work_dir.display()
 +        )))?;
++
++    // A failed SDK query or permission grant must never strand the APK without OBBs.
++    grant_storage_permission().with_context(|| PatchFilesRetained(format!(
++        "Game data restored but storage permission failed. Recovery files are in {}",
++        work_dir.display()
++    )))?;
  
      // Player data is not restored back to the `files` directory as we cannot correctly set its permissions so that BS can access it.
      // (which causes a black screen that can only be fixed by manually deleting the file)
-@@ -172,50 +179,85 @@ fn patch_and_reinstall(
+@@ -172,70 +185,152 @@ fn patch_and_reinstall(
  }
  
  pub fn backup_player_data() -> Result<()> {
@@ -245,20 +251,7 @@ index 12e4c17..ce3b92e 100644
 -
 -    std::fs::create_dir_all(Path::new(&PARAMETERS.aux_data_backup).parent().unwrap())?;
 -    std::fs::copy(&PARAMETERS.player_data, &PARAMETERS.aux_data_backup)?;
-+    let active = Path::new(&PARAMETERS.player_data);
-+    let auxiliary = Path::new(&PARAMETERS.aux_data_backup);
-+    let datakeeper = Path::new(&PARAMETERS.datakeeper_player_data);
-+    std::fs::create_dir_all(auxiliary.parent().unwrap())?;
-+    std::fs::copy(active, auxiliary)?;
-+
-+    if datakeeper.exists() {
-+        if active.metadata()?.modified()? <= datakeeper.metadata()?.modified()?
-+            || std::fs::read(active)? == std::fs::read(datakeeper)?
-+        {
-+            info!("Keeping the existing DataKeeper backup. The active save is backed up at {}", auxiliary.display());
-+            return Ok(());
-+        }
- 
+-
 -    if Path::new(&PARAMETERS.datakeeper_player_data).exists() {
 -        warn!("Did not backup PlayerData.dat to datakeeper folder as there was already a PlayerData.dat there.
 -            The player data is still safe in {}", &PARAMETERS.aux_data_backup);
@@ -266,10 +259,26 @@ index 12e4c17..ce3b92e 100644
 -        info!("Copying to {}", &PARAMETERS.datakeeper_player_data);
 -        std::fs::create_dir_all(Path::new(&PARAMETERS.datakeeper_player_data).parent().unwrap())?;
 -        std::fs::copy(&PARAMETERS.player_data, &PARAMETERS.datakeeper_player_data)?;
++    let active = Path::new(&PARAMETERS.player_data);
++    let auxiliary = Path::new(&PARAMETERS.aux_data_backup);
++    let datakeeper = Path::new(&PARAMETERS.datakeeper_player_data);
++    std::fs::create_dir_all(auxiliary.parent().unwrap())?;
++    if auxiliary.try_exists()? && std::fs::read(active)? != std::fs::read(auxiliary)? {
 +        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-+        let archive = auxiliary.with_file_name(format!("PlayerData.datakeeper-{stamp}.dat"));
-+        std::fs::copy(datakeeper, &archive).context("Preserving the older DataKeeper save")?;
-+        info!("Archived the older DataKeeper save at {}", archive.display());
++        let archive = auxiliary.with_file_name(format!("PlayerData.previous-{stamp}.dat"));
++        std::fs::copy(auxiliary, archive).context("Preserving previous player backup")?;
++    }
++    let staged_backup = auxiliary.with_extension("dat.mbf-tmp");
++    std::fs::copy(active, &staged_backup)?;
++    std::fs::rename(staged_backup, auxiliary)?;
++
++    // The one-click flow stages the player's selection. A fresh stock profile can
++    // be newer than years of progress, so never replace DataKeeper by timestamp.
++    if datakeeper.try_exists()? {
++        if std::fs::read(active)? != std::fs::read(datakeeper)? {
++            warn!("Keeping the separate DataKeeper save. The active save is backed up at {}", auxiliary.display());
++        }
++        return Ok(());
      }
  
 +    std::fs::create_dir_all(datakeeper.parent().unwrap())?;
@@ -319,26 +328,13 @@ index 12e4c17..ce3b92e 100644
 +        .filter(|installer| !installer.is_empty() && *installer != "null");
 +
 +    info!("Reinstalling modded app");
-+    run_pm(&["uninstall", &PARAMETERS.apk_id]).context("Uninstalling vanilla APK")?;
++    run_pm(&["uninstall", &PARAMETERS.apk_id]).with_context(|| PatchFilesRetained(format!(
++        "Uninstall did not complete cleanly. Recovery files are in {}", work_dir.display()
++    )))?;
  
      let is_pico = get_android_device_manufacturer()
          .map(|v| v.to_lowercase().contains("pico"))
          .unwrap_or(false);
--
--    if is_pico {
--        Command::new("pm")
--            .args([
--                "install", 
--                "-i", "com.picovr.store", // needed to display game icon in the app launcher
--                &temp_apk_path.to_string_lossy()
--            ])
--            .output()
--            .context("Installing modded APK")?;
--    } else {
--        Command::new("pm")
--            .args(["install", &temp_apk_path.to_string_lossy()])
--            .output()
--            .context("Installing modded APK")?;
 +    let modded_installer = is_pico.then_some("com.picovr.store");
 +    if let Err(install_error) = install_apk(temp_apk_path, modded_installer) {
 +        warn!("Android rejected the modded APK; restoring the original app");
@@ -353,23 +349,67 @@ index 12e4c17..ce3b92e 100644
 +                work_dir.display()
 +            )))),
 +        };
++    }
+ 
+-    if is_pico {
+-        Command::new("pm")
+-            .args([
+-                "install", 
+-                "-i", "com.picovr.store", // needed to display game icon in the app launcher
+-                &temp_apk_path.to_string_lossy()
+-            ])
+-            .output()
+-            .context("Installing modded APK")?;
++    Ok(())
++}
++
++fn grant_storage_permission() -> Result<()> {
++    info!("Granting external storage permission");
++    if get_android_sdk_version()? >= 30 {
++        let output = Command::new("appops")
++            .args(["set", "--uid", &PARAMETERS.apk_id, "MANAGE_EXTERNAL_STORAGE", "allow"])
++            .output().context("Invoking appops")?;
++        if !output.status.success() {
++            anyhow::bail!("appops failed ({}): {}", output.status, String::from_utf8_lossy(&output.stderr));
++        }
+     } else {
+-        Command::new("pm")
+-            .args(["install", &temp_apk_path.to_string_lossy()])
+-            .output()
+-            .context("Installing modded APK")?;
++        for permission in ["android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"] {
++            run_pm(&["grant", &PARAMETERS.apk_id, permission])?;
++        }
      }
++    Ok(())
++}
  
-     info!("Granting external storage permission");
-@@ -238,6 +280,49 @@ fn reinstall_modded_app(
-     Ok(())
- }
- 
+-    info!("Granting external storage permission");
+-    Command::new("appops")
+-        .args(["set", "--uid", &PARAMETERS.apk_id, "MANAGE_EXTERNAL_STORAGE", "allow"])
+-        .output()?;
+-
+-    // Android 10 and below needs extra permissions granted for external storage access (Quest 1)
+-    let sdk_version = get_android_sdk_version()?;
+-    if sdk_version < 30 {
+-        info!("Granting WRITE_EXTERNAL_STORAGE and READ_EXTERNAL_STORAGE (Quest 1)");
+-        Command::new("pm")
+-            .args(["grant", &PARAMETERS.apk_id, "android.permission.WRITE_EXTERNAL_STORAGE"])
+-            .output()?;
+-        Command::new("pm")
+-            .args(["grant", &PARAMETERS.apk_id, "android.permission.READ_EXTERNAL_STORAGE"])
+-            .output()?;    
 +fn install_apk(apk: &Path, installer: Option<&str>) -> Result<()> {
 +    let apk = apk.to_string_lossy();
 +    let mut args = vec!["install"];
 +    if let Some(installer) = installer {
 +        args.extend(["-i", installer]);
-+    }
+     }
 +    args.push(&apk);
 +    run_pm(&args)
 +}
-+
+ 
+-    Ok(())
 +// Runs the Android package manager (`pm`) with the given arguments.
 +// Unlike using `Command::output` directly, this gives an Err if `pm` exits with a failure status,
 +// including what `pm` printed (e.g. `Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]`) in the error.
@@ -401,12 +441,10 @@ index 12e4c17..ce3b92e 100644
 +        output.status,
 +        if pm_message.is_empty() { "no output" } else { &pm_message }
 +    ))
-+}
-+
+ }
+ 
  fn save_libunity(
-     res_cache: &ResCache,
-     temp_path: impl AsRef<Path>,
-@@ -276,16 +361,15 @@ fn save_obbs(obb_dir: &Path, obb_backups_path: &Path, include_dlc: bool) -> Resu
+@@ -276,16 +371,15 @@ fn save_obbs(obb_dir: &Path, obb_backups_path: &Path, include_dlc: bool) -> Resu
  }
  
  // Copies the contents of `obb_backups` back to `restore_dir`, creating it if it doesn't already exist.

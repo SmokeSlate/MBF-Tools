@@ -5,6 +5,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object LibraryDiagnostic {
+    fun collectHeadset(context: Context): JSONObject {
+        val payload = LibraryDiagnostic.attach(context, DiagnosticsCollector.collect(context))
+        val setup = payload.getJSONObject("setup")
+        val device = setup.optString("connectedDevice").takeIf { AppPrefs.getGameId(context) == GAME }.orEmpty()
+        val frames = if (device.isBlank()) "" else runCatching {
+            gameCrashFrames(context.command(device, "logcat -b crash -d -t 500", 5000))
+        }.getOrDefault("")
+        if (frames.isNotEmpty()) payload.put("latestBeatSaberCrash", frames)
+        // Only retain whether the Quest recently reported a tracking-related launch block.
+        val trackingBlock = device.isNotBlank() && runCatching {
+            context.command(device, "logcat -d -t 5000 | grep -E 'LaunchCheckRequires6dofDialogActivity|com.oculus.guardian.*3dof_enabled' | tail -1", 5000).isNotEmpty()
+        }.getOrDefault(false)
+        if (trackingBlock) payload.put("recentTrackingWarning", true)
+        return payload
+    }
+
     private fun group(items: List<String>) = JSONObject().put("available",true)
         .put("count",items.size).put("items",JSONArray(items))
 

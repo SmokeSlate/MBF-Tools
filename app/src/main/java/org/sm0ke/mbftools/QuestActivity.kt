@@ -72,7 +72,7 @@ class QuestActivity : ComponentActivity() {
     private val cards by lazy { StudioCards(this) }
     private val catalog by lazy { CatalogPages(this, cards, { gamePage() }, ::chooseFiles) }
     private val page get()=intent.getStringExtra("page")
-    private val setupLocked get()=page=="setup" || intent.getBooleanExtra("duringSetup",false)
+    private val setupLocked get()=(page=="setup" && installing) || intent.getBooleanExtra("duringSetup",false)
     private lateinit var progress: ProgressBar
     private var running = false
     private var installing = false
@@ -215,7 +215,16 @@ class QuestActivity : ComponentActivity() {
             result.onSuccess(complete).onFailure { error ->
                 val detail = error.message?.take(600) ?: "Operation failed. Check Support and Debug."
                 if (error !is PlaylistPaused) AppLog.error("Quest", detail)
-                if (failure != null) failure(detail)
+                if (installing && error is SaveConflict) {
+                    setupError(detail)
+                    AlertDialog.Builder(this@QuestActivity)
+                        .setTitle("Which saves should the game use?")
+                        .setMessage("$detail\n\n" + error.names.joinToString(", ") +
+                            "\n\nChoose DataKeeper if you just reinstalled Beat Saber and want your previous progress.")
+                        .setPositiveButton("DataKeeper") { _, _ -> runSetup(SaveSource.DATAKEEPER) }
+                        .setNegativeButton("Current game") { _, _ -> runSetup(SaveSource.GAME) }
+                        .setNeutralButton(android.R.string.cancel, null).show()
+                } else if (failure != null) failure(detail)
                 else if (installing) setupError(detail, error is MissingDiff) else status.text = detail
             }
         }
@@ -235,16 +244,15 @@ class QuestActivity : ComponentActivity() {
         if (!openGameIfReady()) status.text = getString(R.string.game_launch_unavailable)
     }
 
-    private fun runSetup() {
+    private fun runSetup(source: SaveSource? = null) {
         title("Setting up Beat Saber")
-        AppPrefs.setGameSetupPending(this, true)
         installing = true
         backGuard.isEnabled = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val tracker = installPanel()
         job("Checking your installation and available versions", {
             QuestAgent.use(applicationContext) {
-                setup(tracker)
+                setup(tracker, source)
             }
         }) {
             installTimer?.cancel()
@@ -335,6 +343,7 @@ class QuestActivity : ComponentActivity() {
         status.isVisible = true
         backGuard.isEnabled = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        studioAvailability(setupLocked)
         title(if (missing) "Choose a release channel" else "Setup paused")
         note(message)
         val history = findViewById<TextView>(R.id.installLog).text.toString()
@@ -427,6 +436,12 @@ class QuestActivity : ComponentActivity() {
                 reconnect.isVisible = false
                 val app = state.optJSONObject("app_info")
                 if (app == null) { status.text = "Install Beat Saber from your library first."; return@job }
+                // Recover a completed manual install or a process exit before the success screen.
+                if (AppPrefs.isGameSetupPending(this) && state.canResumeLaunch()) {
+                    AppPrefs.setGameSetupPending(this, false)
+                    refreshGameButton()
+                    studioAvailability()
+                }
                 status.text = if (complete) "Setup complete  ·  1.40.8 and recommended mods verified" else "Beat Saber ${app.optString("version")}"
                 if (app.optString("loader_installed") != "Scotland2" || app.optString("version") != TARGET) {
                     action("Set up 1.40.8", true) { reviewSetup() }
@@ -434,16 +449,6 @@ class QuestActivity : ComponentActivity() {
                     return@job
                 }
                 val installed = state.mods()
-                // Recover a completed manual install or a process exit before the success screen.
-                if (AppPrefs.isGameSetupPending(this) &&
-                    state.optJSONObject("core_mods")?.optString("core_mod_install_status") == "Ready" &&
-                    state.optString("modloader_install_status") == "Ready" &&
-                    missingRecommendations(installed.filter { it.optBoolean("is_enabled") }
-                        .map { it.getString("id") }.toSet()).isEmpty()) {
-                    AppPrefs.setGameSetupPending(this, false)
-                    refreshGameButton()
-                    studioAvailability()
-                }
                 catalog.installed = installed.map { it.getString("id") }.toSet()
                 val core = installed.filter { it.optBoolean("is_core") || it.getString("id") in QuestAgent.CORE_IDS }
                 val optional = (installed - core.toSet()).filterNot { it.getString("id") == PACK_ID }
@@ -698,6 +703,7 @@ class QuestActivity : ComponentActivity() {
     private fun localLibrary(kind: Library) {
         searchJob?.cancel()
         job("Reading library", {
+            requireDefaultGame()
             val depth = if (kind == Library.Models) 2 else 1
             val type = if (kind == Library.Maps) "d" else "f"
             command(headset(), "cd ${kind.root} && find . -mindepth 1 -maxdepth $depth -type $type -print0")
@@ -726,6 +732,7 @@ class QuestActivity : ComponentActivity() {
                     action(path) {
                         confirm("Move to backup?", "$path will be moved out of the active library. Close Beat Saber first.") {
                             job("Moving to backup", {
+                                requireDefaultGame()
                                 require(path.split('/').none { it.isBlank() || it == ".." || it == "." })
                                 val quoted = path.replace("'", "'\\''")
                                 val dest = "/sdcard/MBFTools/Removed/${java.util.UUID.randomUUID()}"
@@ -768,11 +775,9 @@ class QuestActivity : ComponentActivity() {
         cards.label(contact,"Contact support",22,true,"#F4F6FF")
         cards.label(contact,"Your log stays here until you approve sharing.",15)
         var current: Pair<JSONObject,String>?=null
-        cards.tile(contact,"Discord","Recommended · Review the summary and log link") {
-            val data=current
-            if (data==null) open(getString(R.string.support_discord_url))
-            else share(data.first,data.second)
-        }
+        val discord = cards.tile(contact,"Discord","Recommended · Review the summary and log link") {
+            current?.let { share(it.first,it.second) }
+        }.apply { isEnabled = false; alpha = 0.43f }
         cards.tile(contact,"Support chat","Message support or choose Send Log in chat") {
             startActivity(SupportChatActivity.intent(this).putExtra("duringSetup",setupLocked))
         }
@@ -791,19 +796,11 @@ class QuestActivity : ComponentActivity() {
         }
         action("Check again",parent=report) { supportPage() }
         job("Checking this headset. Logs stay here until you share them.", {
-            val payload = LibraryDiagnostic.attach(applicationContext, DiagnosticsCollector.collect(applicationContext))
+            val payload = LibraryDiagnostic.collectHeadset(applicationContext)
             val setup = payload.getJSONObject("setup")
             val game = payload.getJSONObject("beatSaber")
-            val device = setup.optString("connectedDevice")
-            val frames = if (device.isBlank()) "" else runCatching {
-                gameCrashFrames(command(device, "logcat -b crash -d -t 500", 5000))
-            }.getOrDefault("")
-            if (frames.isNotEmpty()) payload.put("latestBeatSaberCrash", frames)
-            // Only retain whether the Quest recently reported a tracking-related launch block.
-            val trackingBlock = device.isNotBlank() && runCatching {
-                command(device, "logcat -d -t 5000 | grep -E 'LaunchCheckRequires6dofDialogActivity|com.oculus.guardian.*3dof_enabled' | tail -1", 5000).isNotEmpty()
-            }.getOrDefault(false)
-            if (trackingBlock) payload.put("recentTrackingWarning", true)
+            val frames = payload.optString("latestBeatSaberCrash")
+            val trackingBlock = payload.optBoolean("recentTrackingWarning")
             val check = HeadsetCheck(payload.getJSONObject("device").optString("model"),game.optString("versionName"),
                 setup.optBoolean("developerModeEnabled"),setup.optBoolean("wirelessDebuggingEnabled"),
                 setup.optString("connectedDevice").isNotBlank(),game.optBoolean("installed"),
@@ -815,10 +812,26 @@ class QuestActivity : ComponentActivity() {
             payload to summary
         }, passive = true) { (payload, summary) ->
             current=payload to summary
+            discord.isEnabled = true
+            discord.alpha = 1f
             finding.text=summary
             cards.label(report,LibraryDiagnostic.summary(payload),15)
             action("Review local log",parent=report) { showText("Local diagnostics",payload.toString(2)) }
-            if (!setupLocked && gameLaunchIntent()!=null) action("Try opening again",true,report) { launchGame() }
+            if (!setupLocked && gameLaunchIntent()!=null) {
+                if (payload.optString("latestBeatSaberCrash").contains("libcustom-types.so")) {
+                    action("Try core mods only",true,report) {
+                        confirm("Disable optional mods?", "Close Beat Saber first. This disables all optional mods, including the recommended pack. Your downloads stay installed. Re-enable mods in Manage Game.") {
+                            job("Disabling optional mods", {
+                                QuestAgent.use(applicationContext) { disableOptionalMods() }
+                            }) {
+                                supportPage()
+                                status.text = "Core mods verified. Try the same song again."
+                            }
+                        }
+                    }
+                }
+                action("Try opening again",true,report) { launchGame() }
+            }
         }
     }
 

@@ -2,7 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {createService,validSteps} from './service.mjs'
+import {createService,validSteps,modOptions} from './service.mjs'
+
+test('the selector only offers the two versions supported by Literal Fix',()=>{
+  const feed={}
+  for(const [id,v] of [['chroma','2.10.3'],['NoodleExtensions','1.6.3']]){
+    feed[id]={}
+    for(const version of [v,'9.9.9']){
+      feed[id][version]={id,version,modloader:'Scotland2',hash:'a'.repeat(40),
+        download:'https://github.com/user/demo/releases/download/v1/demo.qmod'}
+    }
+  }
+  assert.deepEqual(modOptions(feed).map(m=>m.version),['2.10.3','1.6.3'])
+})
 const catalog=new Set(['CustomModels'])
 test('staff changes wake a live inbox and preserve deleted text without allowing player impersonation',async()=>{
   const rows=[{role:'support',id:'reply1',createdAt:20,text:'old'},{role:'user',id:'user1',createdAt:21,text:'hello'}]
@@ -90,7 +102,7 @@ test('reply keyboard shortcuts preserve composition, drafts and action-only repl
 })
 test('allows one diagnostic plus separately approved captures and mod changes',()=>{
   assert(validSteps([{action:'diagnostic'},{action:'screenshot'},{action:'mod-disable',id:'CustomModels'}],catalog))
-  for(const invalid of [[],[{action:'recent'}],[{action:'songs'}],[{action:'shell'}],[{action:'diagnostic',cmd:'x'}],[{action:'diagnostic'},{action:'diagnostic'}],[{action:'mod-disable',id:'fake'}]])assert(!validSteps(invalid,catalog))
+  for(const invalid of [[],[{action:'recent'}],[{action:'songs'}],[{action:'shell'}],[{action:'diagnostic',cmd:'x'}],[{action:'diagnostic'},{action:'diagnostic'}],[{action:'mod-enable',id:'fake'}]])assert(!validSteps(invalid,catalog))
 })
 test('gated inbox, draft, approval link, expiry and sign out',async()=>{
   let time=100,auth='',sent,requests=0
@@ -138,4 +150,14 @@ test('gated inbox, draft, approval link, expiry and sign out',async()=>{
   assert.deepEqual((await (await api(path)).json()).steps,steps)
   time+=1800001
   assert.equal((await api(path)).status,404)
+})
+
+test('remediation can name local mods but cannot install them or target core packages',()=>{
+  for(const id of ['Chroma','NoodleExtensions','Replay','Local.Mod']) {
+    for(const action of ['mod-disable','mod-remove']) assert(validSteps([{action,id}],catalog))
+    for(const action of ['mod-add','mod-enable']) assert(!validSteps([{action,id}],catalog))
+  }
+  for(const id of ['songcore','custom-types','MBF_Tools_RecMod_1.40.8_7379','bad/id','']) {
+    assert(!validSteps([{action:'mod-disable',id}],catalog))
+  }
 })

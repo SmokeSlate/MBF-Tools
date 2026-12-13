@@ -52,15 +52,15 @@ class GuidedMbfAutomationTest {
     }
 
     @Test
-    fun targetVersionPackOmitsNoodleExtensionsFromTheUiAndQmod() {
+    fun targetVersionPackIncludesNoodleExtensionsInTheUiAndQmod() {
         val pack = requireNotNull(RecommendedModPacks.forVersion(GuidedMbfAutomation.TARGET_VERSION_TAG))
-        assertFalse(pack.mods.any { it.id.equals("NoodleExtensions", ignoreCase = true) })
+        assertTrue(pack.mods.any { it.id.equals("NoodleExtensions", ignoreCase = true) })
 
         val bundle = Base64.getDecoder().decode(requireNotNull(pack.bundledQmodBase64))
         ZipInputStream(ByteArrayInputStream(bundle)).use { zip ->
             assertEquals("mod.json", zip.nextEntry?.name)
             val manifest = zip.readBytes().toString(Charsets.UTF_8)
-            assertFalse(manifest.contains("\"NoodleExtensions\"", ignoreCase = true))
+            assertTrue(manifest.contains("\"NoodleExtensions\"", ignoreCase = true))
         }
     }
 }

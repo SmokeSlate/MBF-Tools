@@ -243,7 +243,7 @@ class SupportChatActivity : ComponentActivity() {
 
     private suspend fun generateLog() {
         val code = withContext(Dispatchers.IO) {
-            val payload = LibraryDiagnostic.attach(applicationContext, DiagnosticsCollector.collect(applicationContext))
+            val payload = LibraryDiagnostic.collectHeadset(applicationContext)
             DiagnosticsShareClient.upload(DebugShareHelper.currentBackendUrl(), payload).code
         }
         if (evaluate(ChatLinks.diagnosticDraft(code)) != "true") copyLink(code)

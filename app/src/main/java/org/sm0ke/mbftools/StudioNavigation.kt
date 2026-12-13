@@ -7,7 +7,12 @@ import android.graphics.Color
 import android.widget.Button
 import android.widget.Toast
 
+internal fun Context.requireDefaultGame() {
+    check(AppPrefs.getGameId(this) == GAME) { "Use Advanced for a custom package." }
+}
+
 internal fun Context.gameLaunchIntent(): Intent? {
+    if (AppPrefs.getGameId(this) != GAME) return null
     if (!AppPrefs.isSetupComplete(this) || AppPrefs.isGameSetupPending(this)) return null
     return packageManager.getLaunchIntentForPackage(GAME)
 }
@@ -37,7 +42,7 @@ internal fun Activity.studioNav(active: Int = 0, setup: Boolean = false) {
 }
 
 internal fun Activity.studioAvailability(setup: Boolean = false, busy: Boolean = false) {
-    val ready = !setup && AppPrefs.isSetupComplete(this) && !AppPrefs.isGameSetupPending(this)
+    val ready = !setup && AppPrefs.isSetupComplete(this)
     for (id in listOf(R.id.chatHome,R.id.chatGame,R.id.chatDiagnostics,R.id.chatAdvanced,R.id.chatLaunch)) {
         findViewById<Button>(id).apply {
             isEnabled = !busy && (id == R.id.chatDiagnostics || (ready && (id != R.id.chatLaunch || gameLaunchIntent()!=null)))

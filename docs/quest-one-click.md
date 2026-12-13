@@ -8,11 +8,17 @@ The automatic route only accepts the standard Beat Saber package and targets `1.
 
 If downgrade files are missing, the app links to the Meta store. In the headset library, open Beat Saber settings and check Release channels. Choose an available build with a supported downgrade path, let the download finish, then tap **Check again and resume**. The app does not sign into Meta or change release channels.
 
-Before replacing the game, setup stops Beat Saber and copies each existing PlayerData.dat, PlayerData.dat.bak, AvatarData.dat, ControllerProfiles.dat and ControllerProfiles.dat.bak into a new folder under `/sdcard/MBFTools/Backups`. Copies must compare equal before patching. Keep an independent backup. Private Android data, custom mods and music pack downloads are outside this copy. The agent uses PlayerDataKeeper for save recovery. The five-file copy is a separate recovery option. During manual recovery, have Beat Saber create its files and check the game owns them after writing back the original bytes. Shell-owned copies can match every checksum and still produce an access error.
+Before replacing the game, setup stops Beat Saber and backs up five shared files when present. These are `PlayerData.dat`, `PlayerData.dat.bak`, `AvatarData.dat`, `ControllerProfiles.dat` and `ControllerProfiles.dat.bak`. It verifies each copy under `/sdcard/MBFTools/Backups` and stores PlayerDataKeeper copies in a separate subfolder. If the two sources differ, choose which saves to use. Both backups remain available. Setup stages the selected files in PlayerDataKeeper so the game can restore them with the right ownership. Keep an independent backup of your data. This process excludes Android app-private data, custom mods and music packs.
 
-Setup checks the agent SHA-256, verifies each ADB transfer and requires a final status with the correct build, OBB, Scotland2, ready core mods and each recommendation enabled. Only then does it open Manage Game. This confirms installation. Launch testing is separate.
+Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launching the game during replacement or repair. Once the correct build, OBB, Scotland2 and core mods are verified, you can launch even if an optional download fails. Setup opens Manage Game automatically after it verifies all recommendations. Launch testing is separate.
 
-For 1.40.8_7379, builds that include the external [Literal Fix 0.1.0](https://github.com/SmokeSlate/BSlitFix) QMOD offer it as a separate experimental recommendation alongside the pack wrapper. Native setup and repair enable it even if the wrapper is already installed. The WebView queues both QMODs together. You can disable Literal Fix independently in Manage Game. Chroma and Noodle Extensions remain optional and require separate installation.
+### Recommended mods for 1.40.8
+
+The 1.0.4 pack includes Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
+
+Setup also includes Chroma 2.10.3 and Noodle Extensions 1.6.3 with experimental [Literal Fix 0.1.0](https://github.com/SmokeSlate/BSlitFix). These versions must stay together. Literal Fix targets a startup crash in these two releases. Keep it enabled while using either mod. Add Mods lists these exact versions. If Literal Fix is missing, run Mod Beat Saber in Advanced to install the pack. The pack downloads the original QMODs and their dependencies. Mapping Extensions is a separate mod.
+
+QBeatSaberPlus Multiplayer and ChatPlex are optional. Updating the pack leaves existing installations of those mods alone. In testing, a Quest crashed in Custom Types when returning to Menu after Accelerate. Repeating the song succeeded with multiplayer both off and on. If a Custom Types crash recurs, choose **Try core mods only** in Support and Debug, repeat the song and re-enable optional mods in small groups.
 
 ## Building
 

@@ -3,6 +3,7 @@ package org.sm0ke.mbftools
 internal const val GAME = "com.beatgames.beatsaber"
 internal const val TARGET = GuidedMbfAutomation.TARGET_VERSION_TAG
 internal const val PACK_ID = "MBF_Tools_RecMod_1.40.8_7379"
+internal const val PACK_VERSION = "1.0.4"
 internal val targetPack get() = requireNotNull(RecommendedModPacks.forVersion(TARGET))
 
 internal enum class SetupRoute { PATCH, DOWNGRADE, MODS, CHANNEL, MANUAL }
@@ -55,7 +56,10 @@ internal data class HeadsetCheck(
             val matches = listOf("chroma", "replay", "noodleextensions", "playlistcore").filter {
                 Regex("""(?im)^.*#\d+.*lib$it\.so\b""").containsMatchIn(gameLog)
             }
-            if (matches.isEmpty()) add("Native crash recorded. Start with core mods only and check the first crash frame.")
+            val customTypes = Regex("""(?im)^.*#00\s+pc\s+\w+.*libcustom-types\.so\b""").containsMatchIn(gameLog)
+            if (customTypes) {
+                add("The crash trace starts in Custom Types. Keep this core mod enabled. If Menu crashed after a song, try core mods only. Repeat the same song, then re-enable optional mods in small groups.")
+            } else if (matches.isEmpty()) add("Native crash recorded. Start with core mods only and check the first crash frame.")
             for (id in matches) add(if (id == "playlistcore")
                 "PlaylistCore appears in a crash. Keep this core mod enabled and turn off optional playlist mods."
                 else "$id appears in a crash. Disable it and dependent mods, then restart Beat Saber.")

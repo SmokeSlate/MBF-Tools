@@ -90,7 +90,7 @@ internal class StudioCards(private val host: QuestActivity) {
         return column(line,true,-1) to column(line,true,-1)
     }
 
-    fun tile(parent: LinearLayout, name: String, detail: String, run: () -> Unit) {
+    fun tile(parent: LinearLayout, name: String, detail: String, run: () -> Unit): LinearLayout {
         val box = LinearLayout(host).apply {
             orientation=LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.studio_tile)
@@ -100,6 +100,7 @@ internal class StudioCards(private val host: QuestActivity) {
         parent.addView(box, LinearLayout.LayoutParams(-1,-2).apply {topMargin=px(10)})
         label(box,name,17,true,"#F4F6FF")
         label(box,detail,14)
+        return box
     }
 
     fun <T> grid(parent: LinearLayout, items: List<T>, columns: Int, render: (LinearLayout,T)->Unit) {

@@ -170,13 +170,22 @@ function preview(){
 }
 function builder(){draft=[...steps];preview();$('builder').showModal()}
 async function mods(){
+  $('installedId').value=''
+  $('operation').onchange()
+  $('modDialog').showModal()
   const list=await api('catalog')
   $('catalog').replaceChildren(...list.map(item=>new Option(item.name+' · '+item.version,item.id)))
-  $('operation').onchange();$('modDialog').showModal()
+  $('knownIds').replaceChildren(...Array.from(new Set(['chroma','NoodleExtensions','replay',...list.map(m=>m.id)])).map(id=>new Option(id,id)))
 }
-$('operation').onchange=()=>{$('impact').textContent=({'mod-add':'Install from the Quest mod list after the headset verifies the download.','mod-enable':'Enable the mod and its required dependencies.','mod-disable':'The mod stays installed. Dependent mods may also be disabled.','mod-remove':'Remove the mod from the headset. The player must confirm this change.'})[$('operation').value]}
+$('operation').onchange=()=>{
+  const installed=['mod-disable','mod-remove'].includes($('operation').value)
+  $('installedLabel').hidden=!installed
+  $('catalogLabel').hidden=installed
+  $('impact').textContent=({'mod-add':'Install from the Quest mod list after the headset verifies the download.','mod-enable':'Enable the mod and its required dependencies.','mod-disable':'The mod stays installed. Dependent mods may also be disabled.','mod-remove':'Remove the mod from the headset. The player must confirm this change.'})[$('operation').value]}
 $('chooseMod').onclick=()=>{
-  const entry={action:$('operation').value,id:$('catalog').value}
+  const id=$('installedLabel').hidden?$('catalog').value:$('installedId').value.trim()
+  if(!/^[a-zA-Z0-9_-][a-zA-Z0-9_+.-]{0,63}$/.test(id))return warn('Choose a mod or enter its exact installed ID.')
+  const entry={action:$('operation').value,id}
   if(draft.length<8&&!draft.some(s=>title(s)===title(entry)))draft.push(entry)
   $('modDialog').close();preview()
 }

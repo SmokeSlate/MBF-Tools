@@ -15,6 +15,7 @@ const cookie = (value, age) => ({'Set-Cookie':'__Host-staff=' + value + '; Secur
 const validId = id => typeof id === 'string' && /^[\w.-]{1,96}$/.test(id)
 const modId = /^[a-zA-Z0-9_-][a-zA-Z0-9_+.-]{0,63}$/
 const blocked = new Set(['chroma','noodleextensions','replay','mbf_tools_recmod_1.40.8_7379'])
+const effectVersions = new Map([['chroma','2.10.3'],['NoodleExtensions','1.6.3']])
 const core = new Set(['bsml','custom-types','FakeId','lapiz','metacore','paper2_scotland2','datakeeper',
   'playlistcore','songcore','songdownloader','unicode','beatsaber-hook','tinyxml2','web-utils','beatsaverplusplus','song-details'])
 
@@ -22,10 +23,11 @@ const core = new Set(['bsml','custom-types','FakeId','lapiz','metacore','paper2_
 export function modOptions(feed) {
   const items=[]
   for(const [id,versions] of Object.entries(feed)){
-    if(!modId.test(id)||core.has(id)||blocked.has(id.toLowerCase())||!versions)continue
+    if(!modId.test(id)||core.has(id)||(blocked.has(id.toLowerCase())&&!effectVersions.has(id))||!versions)continue
     const keys=Object.keys(versions).filter(v=>/^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(v))
       .sort((a,b)=>b.localeCompare(a,'en',{numeric:true}))
     for(const version of keys){
+      if(effectVersions.has(id)&&effectVersions.get(id)!==version)continue
       const m=versions[version]
       if(m?.id!==id||m.version!==version||m.modloader!=='Scotland2'||m.isLibrary||
         !/^[a-f0-9]{40}$/i.test(m.hash)||!/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/[^/?]+\.qmod(?:\?.*)?$/i.test(m.download))continue
@@ -38,6 +40,9 @@ export function modOptions(feed) {
   return items.sort((a,b)=>a.name.localeCompare(b.name))
 }
 
+const remediation = action => action==='mod-disable' || action==='mod-remove'
+const needsCatalog = action => action==='mod-add' || action==='mod-enable'
+
 export function validSteps(steps, catalog) {
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > 8) return false
   const seen = new Set()
@@ -45,7 +50,13 @@ export function validSteps(steps, catalog) {
     if (!step || typeof step.action !== 'string' || !Object.hasOwn(actions,step.action)) return false
     const mod = step.action.startsWith('mod-')
     if (Object.keys(step).length !== (mod ? 2 : 1)) return false
-    if (mod && (typeof step.id!=='string' || !modId.test(step.id) || !catalog.has(step.id))) return false
+    if (mod) {
+      if (typeof step.id!=='string' || !modId.test(step.id)) return false
+      // The device checks installation and core status again before applying the change.
+      if (remediation(step.action)) {
+        if (core.has(step.id) || step.id.toLowerCase()==='mbf_tools_recmod_1.40.8_7379') return false
+      } else if (!catalog.has(step.id)) return false
+    }
     const key = step.action + ':' + (mod ? step.id : '')
     if (seen.has(key)) return false
     seen.add(key)
@@ -239,7 +250,7 @@ export function createService({store, upstream=fetch, now=Date.now, discordKey='
       if (typeof body.message!=='string'||body.message.length>3500) return error('Use up to 3,500 characters.')
       let text=body.message.trim()
       if (body.steps!==undefined) {
-        const needsMods=Array.isArray(body.steps)&&body.steps.some(step=>String(step?.action).startsWith('mod-'))
+        const needsMods=Array.isArray(body.steps)&&body.steps.some(step=>needsCatalog(step?.action))
         const ids=new Set(needsMods?(await catalog()).map(m=>m.id):[])
         if (!validSteps(body.steps,ids)) return error('Check the requested actions.')
       }

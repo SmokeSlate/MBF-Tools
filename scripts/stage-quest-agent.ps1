@@ -7,7 +7,7 @@ if ($code -notmatch 'const val AGENT_SHA256 = "([0-9a-f]{64})"') {
     throw "Missing agent pin."
 }
 $pin = $Matches[1]
-if ($source.Length -ne 14815560 -or (Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne $pin) {
+if ($source.Length -ne 14813272 -or (Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne $pin) {
     throw "Agent differs from the verified Quest build. See web/README.md."
 }
 $folder = Join-Path $root 'app/local-agent'

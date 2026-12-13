@@ -12,6 +12,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+internal fun JSONObject.gameReady(): Boolean {
+    val game = optJSONObject("app_info") ?: return false
+    return game.optString("version") == TARGET && game.optString("loader_installed") == "Scotland2" &&
+        game.optBoolean("obb_present") && optString("modloader_install_status") == "Ready" &&
+        optJSONObject("core_mods")?.optString("core_mod_install_status") == "Ready"
+}
+
+// Old releases set pending before discovering missing diffs. An intact stock
+// game, including one restored after a failed install, is also safe to launch.
+internal fun JSONObject.canResumeLaunch(): Boolean {
+    val game = optJSONObject("app_info") ?: return false
+    return gameReady() || (game.has("loader_installed") && game.isNull("loader_installed") &&
+        game.optString("version").isNotBlank() && game.optBoolean("obb_present"))
+}
+
+internal fun checkEffectSupport(id: String, version: String, installed: List<JSONObject>) {
+    val supported = LiveMods.effectVersions[id] ?: return
+    check(version == supported && installed.any {
+        it.optString("id") == "LiteralFix" && it.optString("version") == "0.1.0" && it.optBoolean("is_enabled")
+    }) { "Run Mod Beat Saber in Advanced to install $id $supported with Literal Fix 0.1.0, or enable Literal Fix first." }
+}
+
 internal fun JSONObject.mods() = getJSONArray("installed_mods").objects()
 
 internal class DownloadError(val status: Int) : IllegalStateException("Download failed (HTTP $status). Try again later.")
@@ -108,12 +130,34 @@ internal class QuestAgent private constructor(private val context: Context, priv
             app.optBoolean("obb_present")) { "A modded $TARGET installation with game data is required." }
     }
 
+    fun disableOptionalMods() {
+        val current = status()
+        check(current.gameReady()) { "Repair your game and core mods before trying core only." }
+        check(shell("pidof $GAME || true").isEmpty()) { "Close Beat Saber before changing the enabled mods." }
+        val ids = current.mods().filter { it.optBoolean("is_enabled") && !it.optBoolean("is_core") &&
+            it.getString("id") !in CORE_IDS }.map { it.getString("id") }
+        if (ids.isEmpty()) return
+        val changes = JSONObject()
+        ids.forEach { changes.put(it,false) }
+        request(JSONObject().put("type","SetModsEnabled").put("statuses",changes), "ModSyncResult")
+        val after = status()
+        check(after.gameReady() && after.mods().none { it.getString("id") in ids && it.optBoolean("is_enabled") }) {
+            "Could not verify core-only mode. Check Manage Game."
+        }
+    }
+
     fun change(id: String, action: String) {
         val current = status()
         checkGame(current)
         val mod = current.mods().singleOrNull { it.getString("id") == id } ?: error("Mod is not installed.")
         check(id != PACK_ID) { "Use setup to manage the recommended pack." }
         check(!mod.optBoolean("is_core") && id !in CORE_IDS) { "Core dependencies are protected." }
+        if (action == "mod-enable") checkEffectSupport(id, mod.optString("version"), current.mods())
+        if (id == "LiteralFix" && action in setOf("mod-disable","mod-remove")) {
+            check(current.mods().none { it.optBoolean("is_enabled") && it.optString("id") in LiveMods.effectVersions }) {
+                "Disable Chroma and Noodle Extensions before turning off Literal Fix."
+            }
+        }
         when (action) {
             "mod-remove" -> {
                 val result = request(JSONObject().put("type","RemoveMod").put("id",id),"Mods")
@@ -190,9 +234,11 @@ internal class QuestAgent private constructor(private val context: Context, priv
         val base = "import-" + digest(bytes).take(20)
         when (kind) {
             Library.Mods -> {
-                val id = localModId(localManifest(bytes,kind))
+                val manifest = localManifest(bytes,kind)
+                val id = localModId(manifest)
                 val current = status()
                 checkGame(current)
+                checkEffectSupport(id, manifest.optString("version"), current.mods())
                 check(current.mods().none { it.getString("id") == id && it.optBoolean("is_core") }) { "Core mod protected." }
                 check(import(bytes,"$base.qmod","ImportedMod").getString("imported_id") == id)
                 enable(id,true)
@@ -220,6 +266,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
         val entry = LiveMods.load(context).items[id]
             ?: error("This mod is unavailable for Beat Saber 1.40.8. Refresh Add Mods and try again.")
         check(selected == null || selected == entry) { "This listing changed. Reopen Add Mods and try again." }
+        checkEffectSupport(id, entry.version, current.mods())
         val bytes = questDownload(entry.url, 48_000_000)
         entry.verify(bytes) { url ->
             JSONObject(questDownload(url, 2_000_000, json = true).toString(Charsets.UTF_8))
@@ -231,7 +278,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
 
     private fun packBytes() = Base64.decode(requireNotNull(targetPack.bundledQmodBase64), Base64.DEFAULT)
 
-    fun setup(progress: InstallProgress) {
+    fun setup(progress: InstallProgress, saveSource: SaveSource? = null) {
         progress.stage(InstallPhase.CHECK, 2, "Checking the game and available versions")
         val before = status()
         val app = before.optJSONObject("app_info") ?: error("Install Beat Saber and start it once first.")
@@ -246,28 +293,35 @@ internal class QuestAgent private constructor(private val context: Context, priv
         progress.route(route, repair)
         if (route != SetupRoute.MODS) {
             progress.stage(InstallPhase.BACKUP, 4, "Backing up shared saves")
-            val saves = "/sdcard/Android/data/$GAME/files"
-            val backup = "/sdcard/MBFTools/Backups/${UUID.randomUUID()}"
-            shell("am force-stop $GAME && mkdir -p $backup && cd $saves || exit 1; " +
-                "for f in PlayerData.dat PlayerData.dat.bak AvatarData.dat ControllerProfiles.dat ControllerProfiles.dat.bak; do " +
-                "if [ -f \$f ]; then cp \$f $backup/\$f && cmp \$f $backup/\$f || exit 1; fi; done")
+            val storage = "/sdcard"
+            val saves = "$storage/Android/data/$GAME/files"
+            val backup = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
+            shell("am force-stop $GAME")
+            SharedSaveBackup(saves, "$storage/ModData/$GAME/Mods/datakeeper", backup)
+                .stage(saveSource, ::shell)
             AppLog.info("Setup", "Shared save backup saved to $backup")
             val patch = JSONObject(context.assets.open("setup-1408.json").bufferedReader().use { it.readText() })
             check(patch.getString("downgrade_to") == TARGET)
             if (route == SetupRoute.PATCH) patch.put("downgrade_to", JSONObject.NULL)
             progress.stage(InstallPhase.PATCH, 6, "Preparing Beat Saber 1.40.8")
-            val receipt = request(patch, "Patched", progress::agent)
+            val receipt = request(patch, "Patched") { message ->
+                if (message.startsWith("Reinstalling modded app")) AppPrefs.setGameSetupPending(context, true)
+                progress.agent(message)
+            }
             if (receipt.optBoolean("did_remove_dlc")) AppLog.warn("Setup","Downloaded music packs need to be downloaded again.")
         } else if (repair) {
             progress.stage(InstallPhase.PATCH, 10, "Repairing core mods")
+            AppPrefs.setGameSetupPending(context, true)
             request(JSONObject().put("type","QuickFix").put("wipe_existing_mods", false), "Mods", progress::agent)
         }
         progress.stage(InstallPhase.PATCH, 77, "Verifying Beat Saber 1.40.8")
         val patched = status()
-        checkGame(patched)
+        check(patched.gameReady()) { "Core mods or game data need repair. Retry setup." }
+        AppPrefs.setGameSetupPending(context, false)
         val installed = patched.mods()
         progress.stage(InstallPhase.MODS, 80, "Checking recommended mods")
-        if (installed.none { it.getString("id") == PACK_ID && it.getString("version") == "1.0.2" }) {
+        val previousPack = installed.singleOrNull { it.getString("id") == PACK_ID }
+        if (previousPack?.getString("version") != PACK_VERSION) {
             progress.stage(InstallPhase.MODS, 81, "Adding recommended mods")
             val result = import(packBytes(),"mods.qmod","ImportedMod")
             check(result.getString("imported_id") == PACK_ID)
@@ -291,22 +345,20 @@ internal class QuestAgent private constructor(private val context: Context, priv
         enable(PACK_ID, true, progress::agent)
         progress.stage(InstallPhase.VERIFY, 97, "Checking the installed mods")
         val verified = status()
-        checkGame(verified)
-        check(verified.optJSONObject("core_mods")?.optString("core_mod_install_status") == "Ready" &&
-            verified.optString("modloader_install_status") == "Ready") { "Core mods or loader could not be verified." }
+        check(verified.gameReady()) { "Core mods or loader could not be verified." }
         val missing = missingRecommendations(verified.mods().filter { it.optBoolean("is_enabled") }.map { it.getString("id") }.toSet())
         check(missing.isEmpty()) { "Could not enable ${missing.joinToString()}. Check Support and Debug." }
         progress.stage(InstallPhase.VERIFY, 100, "Game and recommended mods verified")
     }
 
     companion object {
-        const val AGENT_SHA256 = "feeaa7e7064226633a7166c84431286820db226b1b5f39be143dff9f2cccf383"
+        const val AGENT_SHA256 = "ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798"
         val CORE_IDS = setOf("bsml","custom-types","FakeId","lapiz","metacore","paper2_scotland2",
             "datakeeper","playlistcore","songcore","songdownloader","unicode","beatsaber-hook","tinyxml2",
             "web-utils","beatsaverplusplus","song-details")
 
         @Synchronized fun <T> use(context: Context, block: QuestAgent.() -> T): T {
-            check(AppPrefs.getGameId(context) == GAME) { "Use Advanced for a custom package." }
+            context.requireDefaultGame()
             val session = QuestAgent(context, context.headset())
             try {
                 session.prepare()

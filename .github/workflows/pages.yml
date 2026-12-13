@@ -121,8 +121,8 @@ jobs:
           sha256sum -c embedded.sha256
           cp target/aarch64-linux-android/release/mbf-agent ../mbf-source/mbf-site/public/mbf-agent
           cd ..
-          echo 'feeaa7e7064226633a7166c84431286820db226b1b5f39be143dff9f2cccf383  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
-          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 14815560
+          echo 'ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
+          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 14813272
           cp web/agent_manifest.ts mbf-source/mbf-site/src/agent_manifest.ts
           python3 - <<'PY'
           import hashlib, pathlib, re

@@ -92,6 +92,19 @@ class QuestCatalogTest {
         .put("download", "https://github.com/example/mod/releases/download/v$version/mod.qmod?R2")
         .put("hash", "a".repeat(40)).put("cover", "http://mods.bsquest.xyz/covers/" + "a".repeat(40) + ".png")
 
+    @Test fun onlyTestedEffectsWithActiveFixCanBeEnabled() {
+        val fix = JSONObject().put("id","LiteralFix").put("version","0.1.0").put("is_enabled",true)
+        for ((id,version) in LiveMods.effectVersions) {
+            val versions = JSONObject().put(version,mod(id,version)).put("9.9.9",mod(id,"9.9.9"))
+            val listed = LiveMods.parse(JSONObject().put(id,versions).toString().toByteArray())
+            assertEquals(version,listed.getValue(id).version)
+            checkEffectSupport(id,version,listOf(fix))
+            kotlin.test.assertFails { checkEffectSupport(id,version,emptyList()) }
+            kotlin.test.assertFails { checkEffectSupport(id,"9.9.9",listOf(fix)) }
+            kotlin.test.assertFails { checkEffectSupport(id,version,listOf(JSONObject(fix.toString()).put("is_enabled",false))) }
+        }
+    }
+
     @Test fun latestCompatibleReleaseAndSecureCover() {
         val versions = JSONObject()
         for (v in listOf("1.2.9", "1.2.10", "1.2.3")) versions.put(v,mod("abc",v))

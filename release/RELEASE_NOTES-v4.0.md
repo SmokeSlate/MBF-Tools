@@ -4,7 +4,9 @@
 
 Choose **Mod Beat Saber** to install the recommended mods for Beat Saber 1.40.8_7379. Setup checks for a downgrade path, shows progress, estimated time remaining and install logs, then opens **Manage Game** after verifying the installation. If a downgrade is unavailable, follow the release channel instructions and retry. Manual MBF is still available under **Advanced**.
 
-**Back up your saves before starting.** Setup can reinstall Beat Saber. It copies up to five shared save files to `/sdcard/MBFTools/Backups`. This backup excludes Android app-private data, custom mods and downloaded music packs.
+The recommended pack includes Chroma 2.10.3 and Noodle Extensions 1.6.3. Setup installs experimental Literal Fix 0.1.0 with them to address a startup crash. Keep it enabled while using either mod. Multiplayer and ChatPlex are optional.
+
+**Back up your saves before starting.** Setup can reinstall Beat Saber. It copies up to five shared save files to `/sdcard/MBFTools/Backups`. If the game and PlayerDataKeeper disagree, setup backs up both and asks which saves to use. This backup excludes Android app-private data, custom mods and downloaded music packs.
 
 ## Manage Game
 
@@ -14,6 +16,7 @@ Choose **Mod Beat Saber** to install the recommended mods for Beat Saber 1.40.8_
 
 ## Support and updates
 
+- If a crash log mentions Custom Types, **Try core mods only** lets you disable optional mods without removing them.
 - Check for common issues on the headset. Share a summary and log link in Discord or open support chat.
 - **Send Log** uploads the report and adds its link to the chat draft. Anyone with the link can read the report for up to 30 days. Review the draft before sending it.
 - Attach screenshots and videos from the headset. Review staff requests and choose which steps to run.

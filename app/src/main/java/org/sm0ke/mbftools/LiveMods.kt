@@ -40,7 +40,10 @@ internal data class ModCatalog(val items: Map<String, ModListing>, val cached: B
 
 internal object LiveMods {
     private const val URL = "https://mods.bsquest.xyz/$TARGET.json"
-    private val excluded = setOf("chroma", "noodleextensions", "replay", PACK_ID.lowercase())
+    val effectVersions = mapOf("chroma" to "2.10.3", "NoodleExtensions" to "1.6.3")
+    private val excluded = setOf("replay", PACK_ID.lowercase())
+    // Dependencies are resolved by the agent, outside the direct listing's version check.
+    private val blockedDependencies = excluded + effectVersions.keys.map { it.lowercase() }
     val validId = Regex("[a-zA-Z0-9_-][a-zA-Z0-9_+.-]{0,63}")
     private val release = Regex("""\d{1,8}\.\d{1,8}\.\d{1,8}""")
     private val checksum = Regex("[0-9a-fA-F]{40}")
@@ -92,7 +95,7 @@ internal object LiveMods {
         val dependencies = entry.optJSONArray("dependencies") ?: return false
         return (0 until dependencies.length()).any { index ->
             val dep = dependencies.getJSONObject(index)
-            dep.optBoolean("required", true) && dep.getString("id").lowercase() in excluded
+            dep.optBoolean("required", true) && dep.getString("id").lowercase() in blockedDependencies
         }
     }
 
@@ -115,6 +118,7 @@ internal object LiveMods {
     }
 
     private fun listing(id: String, version: String, entry: JSONObject): ModListing? {
+        if (id.lowercase() in blockedDependencies && effectVersions[id] != version) return null
         if (entry.getString("id") != id || entry.getString("version") != version ||
             entry.getString("modloader") != "Scotland2" || entry.optBoolean("isLibrary") ||
             blockedDependency(entry)) return null

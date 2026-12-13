@@ -38,7 +38,7 @@ class QuestRulesTest {
             val patch = extras.single()
             assertEquals("LiteralFix", patch.id)
             assertEquals(archive.name, patch.asset)
-            assertFalse(patch.id in actual)
+            assertTrue(patch.id in actual)
             java.util.zip.ZipFile(archive).use { zip ->
                 val meta = org.json.JSONObject(zip.getInputStream(zip.getEntry("mod.json")).reader().readText())
                 assertEquals(patch.id, meta.getString("id"))
@@ -47,19 +47,32 @@ class QuestRulesTest {
             }
         } else {
             assertTrue(extras.isEmpty())
-            assertFalse("LiteralFix" in expected)
         }
-        val extraIds = extras.map { it.id }
-        assertEquals(extraIds, missingRecommendations(actual))
-        val combined = actual + extraIds
-        assertTrue(combined.containsAll(expected))
+        assertTrue(actual.containsAll(expected))
         assertTrue((actual - expected).all { it in QuestAgent.CORE_IDS })
-        for (mod in listOf("chroma","replay","NoodleExtensions")) {
+        assertTrue(manifest.contains("\"version\":\"$PACK_VERSION\""))
+        val deps = org.json.JSONObject(manifest).getJSONArray("dependencies").objects().associateBy { it.getString("id") }
+        for ((id, version) in mapOf("LiteralFix" to "0.1.0","chroma" to "2.10.3","NoodleExtensions" to "1.6.3")) {
+            assertTrue(id in expected)
+            val dep = deps.getValue(id)
+            assertEquals("=$version",dep.getString("version"))
+            assertTrue(dep.getString("downloadIfMissing").contains("/releases/download/v$version/"))
+        }
+        for (mod in listOf("replay","qbeatsaberplus-multiplayer","chatplex-sdk-bs")) {
             assertFalse(mod in actual)
             assertFalse(mod in expected)
         }
-        assertTrue(missingRecommendations(combined).isEmpty())
-        assertEquals(listOf("songcore"),missingRecommendations(combined - "songcore"))
+        assertTrue(missingRecommendations(actual).isEmpty())
+        assertEquals(listOf("songcore"),missingRecommendations(actual - "songcore"))
+    }
+
+    @Test fun customTypesCrashDoesNotBlameAnUnrelatedMod() {
+        val trace = "signal 11 (SIGSEGV)\n#00 pc 00000000002f689c /data/data/$GAME/files/libs/libcustom-types.so"
+        val result = HeadsetCheck("Quest 3", TARGET, true, true, true, true, true, trace, "").findings().single()
+        assertTrue(result.contains("Custom Types"))
+        assertTrue(result.contains("Keep this core mod enabled"))
+        assertFalse(result.contains("ChatPlex"))
+        assertFalse(result.contains("Multiplayer"))
     }
 
     @Test fun reportOnlyIncludesBeatSaberCrashFrames() {

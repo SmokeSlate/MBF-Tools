@@ -20,10 +20,12 @@ the committed lockfile and builds offline after fetching dependencies. Embedded
 native libraries are SHA-256 pinned; the OVR library URL also pins its source
 commit. NDK archive length and the official published checksum are checked.
 
+The compiled paths include the Cargo registry. Use CARGO_HOME=/home/runner/.cargo and a checkout with LF line endings. The previous agent hash was reproduced before rebuilding the recovery changes.
+
 Two clean Linux builds of the patched agent produced identical Android outputs.
-- SHA-256: feeaa7e7064226633a7166c84431286820db226b1b5f39be143dff9f2cccf383
-- SHA-1: 9b00737ba0019937f118a89658cc0133f71055ad
-- Length: 14,815,560 bytes
+- SHA-256: ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798
+- SHA-1: fce067faccf2f4cd013ab32350ff89212c5a70c1
+- Length: 14,813,272 bytes
 
 Deployment requires that exact SHA-256 and size, independently checks the
 frontend manifest, and checks that the frontend build retained those bytes.
