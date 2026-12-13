@@ -42,6 +42,7 @@ class QuestRulesTest {
             java.util.zip.ZipFile(archive).use { zip ->
                 val meta = org.json.JSONObject(zip.getInputStream(zip.getEntry("mod.json")).reader().readText())
                 assertEquals(patch.id, meta.getString("id"))
+                assertEquals(archive.name, "LiteralFix-" + meta.getString("version") + ".qmod")
                 assertEquals(TARGET, meta.getString("packageVersion"))
                 assertTrue(zip.getEntry(meta.getJSONArray("modFiles").getString(0)).size > 0)
             }
@@ -52,15 +53,20 @@ class QuestRulesTest {
         assertTrue((actual - expected).all { it in QuestAgent.CORE_IDS })
         assertTrue(manifest.contains("\"version\":\"$PACK_VERSION\""))
         val deps = org.json.JSONObject(manifest).getJSONArray("dependencies").objects().associateBy { it.getString("id") }
-        for ((id, version) in mapOf("LiteralFix" to "0.1.0","chroma" to "2.10.3","NoodleExtensions" to "1.6.3")) {
+        val replay = archive.name == "LiteralFix-0.1.1.qmod"
+        assertEquals(replay, "replay" in expected)
+        val fix = deps.getValue("LiteralFix")
+        assertEquals(if (replay) "=0.1.1" else "^0.1.0", fix.getString("version"))
+        if (replay) assertFalse(fix.has("downloadIfMissing"))
+        else assertTrue(fix.getString("downloadIfMissing").endsWith("/v0.1.0/LiteralFix-0.1.0.qmod"))
+        val pinned = mutableMapOf("chroma" to "2.10.3","NoodleExtensions" to "1.6.3",
+            "qbeatsaberplus-multiplayer" to "6.4.5", "chatplex-sdk-bs" to "6.4.5", "BetterHaptics" to "0.2.2")
+        if (replay) pinned["replay"] = "0.5.2"
+        for ((id,version) in pinned) {
             assertTrue(id in expected)
             val dep = deps.getValue(id)
             assertEquals("=$version",dep.getString("version"))
-            assertTrue(dep.getString("downloadIfMissing").contains("/releases/download/v$version/"))
-        }
-        for (mod in listOf("replay","qbeatsaberplus-multiplayer","chatplex-sdk-bs")) {
-            assertFalse(mod in actual)
-            assertFalse(mod in expected)
+            assertTrue(dep.getString("downloadIfMissing").contains("/releases/download/v$version"))
         }
         assertTrue(missingRecommendations(actual).isEmpty())
         assertEquals(listOf("songcore"),missingRecommendations(actual - "songcore"))

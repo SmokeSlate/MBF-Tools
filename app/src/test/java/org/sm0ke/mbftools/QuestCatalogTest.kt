@@ -92,9 +92,25 @@ class QuestCatalogTest {
         .put("download", "https://github.com/example/mod/releases/download/v$version/mod.qmod?R2")
         .put("hash", "a".repeat(40)).put("cover", "http://mods.bsquest.xyz/covers/" + "a".repeat(40) + ".png")
 
+    @Test fun replayRequiresTheNewFixAndDoesNotBreakOlderEffects() {
+        val fix = JSONObject().put("id","LiteralFix").put("version","0.1.0").put("is_enabled",true)
+        kotlin.test.assertFails { checkEffectSupport("replay","0.5.2",listOf(fix)) }
+        kotlin.test.assertFails { checkEffectSupport("replay","0.5.2",emptyList()) }
+        val replay = JSONObject().put("id","replay").put("is_enabled",true)
+        kotlin.test.assertFails { checkEffectSupport("LiteralFix","0.1.0",listOf(replay)) }
+        checkEffectSupport("LiteralFix","0.1.1",listOf(replay))
+        fix.put("version","0.1.1")
+        checkEffectSupport("replay","0.5.2",listOf(fix))
+        checkEffectSupport("chroma","2.10.3",listOf(fix))
+        checkEffectSupport("NoodleExtensions","1.6.3",listOf(fix))
+        kotlin.test.assertFails { checkEffectSupport("replay","0.5.3",listOf(fix)) }
+        kotlin.test.assertFails { checkEffectSupport("replay","0.5.2",listOf(fix.put("is_enabled",false))) }
+    }
+
     @Test fun onlyTestedEffectsWithActiveFixCanBeEnabled() {
         val fix = JSONObject().put("id","LiteralFix").put("version","0.1.0").put("is_enabled",true)
         for ((id,version) in LiveMods.effectVersions) {
+            fix.put("version",if (id == "replay") "0.1.1" else "0.1.0")
             val versions = JSONObject().put(version,mod(id,version)).put("9.9.9",mod(id,"9.9.9"))
             val listed = LiveMods.parse(JSONObject().put(id,versions).toString().toByteArray())
             assertEquals(version,listed.getValue(id).version)

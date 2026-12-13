@@ -3,7 +3,7 @@ package org.sm0ke.mbftools
 internal const val GAME = "com.beatgames.beatsaber"
 internal const val TARGET = GuidedMbfAutomation.TARGET_VERSION_TAG
 internal const val PACK_ID = "MBF_Tools_RecMod_1.40.8_7379"
-internal const val PACK_VERSION = "1.0.4"
+internal val PACK_VERSION = if (BuildConfig.HAS_REPLAY_FIX) "1.0.6" else "1.0.5"
 internal val targetPack get() = requireNotNull(RecommendedModPacks.forVersion(TARGET))
 
 internal enum class SetupRoute { PATCH, DOWNGRADE, MODS, CHANNEL, MANUAL }

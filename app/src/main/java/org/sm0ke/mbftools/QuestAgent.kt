@@ -28,10 +28,19 @@ internal fun JSONObject.canResumeLaunch(): Boolean {
 }
 
 internal fun checkEffectSupport(id: String, version: String, installed: List<JSONObject>) {
+    if (id == "LiteralFix" && version == "0.1.0") {
+        check(installed.none { it.optString("id") == "replay" && it.optBoolean("is_enabled") }) {
+            "Disable Replay before installing Literal Fix 0.1.0."
+        }
+    }
     val supported = LiveMods.effectVersions[id] ?: return
-    check(version == supported && installed.any {
-        it.optString("id") == "LiteralFix" && it.optString("version") == "0.1.0" && it.optBoolean("is_enabled")
-    }) { "Run Mod Beat Saber in Advanced to install $id $supported with Literal Fix 0.1.0, or enable Literal Fix first." }
+    val fix = installed.singleOrNull { it.optString("id") == "LiteralFix" && it.optBoolean("is_enabled") }
+    val fixVersion = fix?.optString("version")
+    check(version == supported) { "This build supports $id $supported." }
+    check(fixVersion == "0.1.1" || (id != "replay" && fixVersion == "0.1.0")) {
+        if (id == "replay") "Install and enable Literal Fix 0.1.1 before using Replay."
+        else "Install and enable Literal Fix 0.1.0 or 0.1.1 before using $id."
+    }
 }
 
 internal fun JSONObject.mods() = getJSONArray("installed_mods").objects()
@@ -155,7 +164,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
         if (action == "mod-enable") checkEffectSupport(id, mod.optString("version"), current.mods())
         if (id == "LiteralFix" && action in setOf("mod-disable","mod-remove")) {
             check(current.mods().none { it.optBoolean("is_enabled") && it.optString("id") in LiveMods.effectVersions }) {
-                "Disable Chroma and Noodle Extensions before turning off Literal Fix."
+                "Disable Chroma, Noodle Extensions and Replay before turning off Literal Fix."
             }
         }
         when (action) {
@@ -331,12 +340,14 @@ internal class QuestAgent private constructor(private val context: Context, priv
             val asset = mod.asset ?: continue
             val percent = 82 + 6 * index / bundled.size
             val existing = installed.singleOrNull { it.getString("id") == mod.id }
-            if (existing == null) {
+            val upgrade = mod.id == "LiteralFix" && BuildConfig.HAS_REPLAY_FIX &&
+                existing?.optString("version") == "0.1.0"
+            if (existing == null || upgrade) {
                 progress.stage(InstallPhase.MODS, percent, "Adding ${mod.displayName}")
                 val bytes = context.assets.open(asset).use { it.readBytes() }
                 check(import(bytes, asset, "ImportedMod").getString("imported_id") == mod.id)
             }
-            if (existing?.optBoolean("is_enabled") != true) {
+            if (upgrade || existing?.optBoolean("is_enabled") != true) {
                 progress.stage(InstallPhase.MODS, percent, "Enabling ${mod.displayName}")
                 enable(mod.id, true, progress::agent)
             }

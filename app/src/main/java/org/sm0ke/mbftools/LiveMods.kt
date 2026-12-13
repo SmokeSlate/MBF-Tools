@@ -40,8 +40,8 @@ internal data class ModCatalog(val items: Map<String, ModListing>, val cached: B
 
 internal object LiveMods {
     private const val URL = "https://mods.bsquest.xyz/$TARGET.json"
-    val effectVersions = mapOf("chroma" to "2.10.3", "NoodleExtensions" to "1.6.3")
-    private val excluded = setOf("replay", PACK_ID.lowercase())
+    val effectVersions = mapOf("chroma" to "2.10.3", "NoodleExtensions" to "1.6.3", "replay" to "0.5.2")
+    private val excluded = setOf(PACK_ID.lowercase())
     // Dependencies are resolved by the agent, outside the direct listing's version check.
     private val blockedDependencies = excluded + effectVersions.keys.map { it.lowercase() }
     val validId = Regex("[a-zA-Z0-9_-][a-zA-Z0-9_+.-]{0,63}")

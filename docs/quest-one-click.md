@@ -14,11 +14,13 @@ Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launchi
 
 ### Recommended mods for 1.40.8
 
-The 1.0.4 pack includes Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
+The 1.0.5 pack includes BetterHaptics, QBeatSaberPlus Multiplayer, ChatPlex SDK, Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
 
-Setup also includes Chroma 2.10.3 and Noodle Extensions 1.6.3 with experimental [Literal Fix 0.1.0](https://github.com/SmokeSlate/BSlitFix). These versions must stay together. Literal Fix targets a startup crash in these two releases. Keep it enabled while using either mod. Add Mods lists these exact versions. If Literal Fix is missing, run Mod Beat Saber in Advanced to install the pack. The pack downloads the original QMODs and their dependencies. Mapping Extensions is a separate mod.
+Setup also includes Chroma 2.10.3 and Noodle Extensions 1.6.3 with [Literal Fix](https://github.com/SmokeSlate/BSlitFix). Keep Literal Fix enabled while using these releases. Mapping Extensions is a separate mod.
 
-QBeatSaberPlus Multiplayer and ChatPlex are optional. Updating the pack leaves existing installations of those mods alone. In testing, a Quest crashed in Custom Types when returning to Menu after Accelerate. Repeating the song succeeded with multiplayer both off and on. If a Custom Types crash recurs, choose **Try core mods only** in Support and Debug, repeat the song and re-enable optional mods in small groups.
+Builds supplied with Literal Fix 0.1.1 use pack 1.0.6 and include Replay 0.5.2. This fix also covers startup crashes in Custom Models 1.2.1 and PlaylistCore 1.5.5. Builds using the published 0.1.0 fallback leave Replay out of setup. Add Mods checks for an active 0.1.1 before installing Replay.
+
+In testing, a Quest crashed in Custom Types when returning to Menu after Accelerate. Repeating the song succeeded with multiplayer both off and on. If a Custom Types crash recurs, choose **Try core mods only** in Support and Debug, repeat the song and re-enable optional mods in small groups.
 
 ## Building
 
