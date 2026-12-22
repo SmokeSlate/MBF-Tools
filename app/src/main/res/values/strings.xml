@@ -310,4 +310,5 @@
     <string name="unmod_game">Unmod Game</string>
     <string name="game_version_pending">Version change requested · %1$s</string>
     <string name="game_version_verified">Verified %1$s and core mods. Use Open MBF to manage this version.</string>
+    <string name="usage_analytics_info">Count app launches and screen views. The MBF server receives your IP address but leaves it out of reports sent to Umami. No device IDs, accounts, messages or logs are included. Turn this off to stop sending new events.</string>
 </resources>

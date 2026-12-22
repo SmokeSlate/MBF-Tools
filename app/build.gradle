@@ -38,8 +38,8 @@ android {
         minSdk 21
         targetSdk 34
         buildConfigField "boolean", "HAS_LITERAL_FIX", hasLiteralFix.toString()
-        versionCode 49
-        versionName '4.0.1'
+        versionCode 50
+        versionName '4.0.2'
     }
 
     // Optional local copy of the independently built, SHA-256 pinned agent.

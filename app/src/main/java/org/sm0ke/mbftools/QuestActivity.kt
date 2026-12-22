@@ -516,7 +516,7 @@ class QuestActivity : ComponentActivity() {
             cards.tile(tools, "Usage analytics", if (enabled) "On" else "Off") {
                 AlertDialog.Builder(this)
                     .setTitle("Usage analytics")
-                    .setMessage("Share app launches and screen names with our Umami server at umami.smke.gg. It receives your IP address with each request. We leave out messages, logs and account IDs.")
+                    .setMessage(R.string.usage_analytics_info)
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton(if (enabled) "Turn off" else "Turn on") { _, _ ->
                         AppAnalytics.setEnabled(this, !enabled)
