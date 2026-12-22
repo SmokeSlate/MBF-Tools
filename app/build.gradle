@@ -18,6 +18,11 @@ if (hasLiteralFix) {
     tasks.named('preBuild').configure { dependsOn(bundledMods) }
 }
 
+def umamiWebsite = providers.gradleProperty("umamiWebsiteId").getOrElse("6fdea2f7-f13a-47a8-9750-98c80e07dc0b")
+if (umamiWebsite && !(umamiWebsite ==~ /[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}/)) {
+    throw new GradleException("Invalid Umami website ID")
+}
+
 android {
     buildFeatures { buildConfig true }
     if (hasLiteralFix) {
@@ -29,11 +34,12 @@ android {
 
     defaultConfig {
         applicationId 'org.sm0ke.mbftools'
+        buildConfigField "String", "UMAMI_WEBSITE", '"' + umamiWebsite + '"'
         minSdk 21
         targetSdk 34
         buildConfigField "boolean", "HAS_LITERAL_FIX", hasLiteralFix.toString()
-        versionCode 48
-        versionName '4.0'
+        versionCode 49
+        versionName '4.0.1'
     }
 
     // Optional local copy of the independently built, SHA-256 pinned agent.

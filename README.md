@@ -87,3 +87,7 @@ The guided flow starts in `GuideActivity`. `QuestActivity` handles game manageme
 ---
 
 GNU Affero General Public License v3.0
+
+## Optional usage analytics
+
+Open Advanced > Usage analytics to opt in or out. Analytics starts off. When enabled, MBF Tools sends launch and screen names to our Umami server at umami.smke.gg. The server receives your IP address and a common app user agent. The analytics payload leaves out account IDs, chat messages, logs, search terms and mod lists. Pass `-PumamiWebsiteId=` to Gradle to disable collection and hide the setting in a custom build.

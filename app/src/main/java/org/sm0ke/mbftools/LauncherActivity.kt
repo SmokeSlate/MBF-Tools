@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 class LauncherActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) AppAnalytics.view(this, "launch")
         AppLog.init(this)
         AppLog.info("Launcher", "Launcher opened.")
         LiveMods.preload(applicationContext)

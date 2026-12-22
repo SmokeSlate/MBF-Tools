@@ -40,6 +40,7 @@ class HomeActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) AppAnalytics.view(this, "home")
         AppLog.init(this)
         AppPrefs.clearCurrentGuideStep(this)
         AppLog.info("Home", "Home screen opened.")

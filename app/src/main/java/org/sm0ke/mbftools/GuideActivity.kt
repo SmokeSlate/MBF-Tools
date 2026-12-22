@@ -144,6 +144,7 @@ class GuideActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) AppAnalytics.view(this, "guide")
         AppLog.init(this)
         setContentView(R.layout.activity_guide)
         studioNav(setup = true)

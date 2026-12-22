@@ -88,6 +88,7 @@ class QuestActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) AppAnalytics.view(this, page)
         AppLog.init(this)
         setContentView(R.layout.activity_quest)
         body = findViewById(R.id.pageBody)
@@ -509,6 +510,19 @@ class QuestActivity : ComponentActivity() {
         cards.tile(tools,"ADB shell","Review commands before running them") { startActivity(shell(this)) }
         cards.tile(tools,"Performance tuning","Refresh rate, CPU, GPU and quality profiles") {
             startActivity(Intent(this, MainActivity::class.java).putExtra("tuning",true))
+        }
+        if (BuildConfig.UMAMI_WEBSITE.isNotEmpty()) {
+            val enabled = AppAnalytics.enabled(this)
+            cards.tile(tools, "Usage analytics", if (enabled) "On" else "Off") {
+                AlertDialog.Builder(this)
+                    .setTitle("Usage analytics")
+                    .setMessage("Share app launches and screen names with our Umami server at umami.smke.gg. It receives your IP address with each request. We leave out messages, logs and account IDs.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton(if (enabled) "Turn off" else "Turn on") { _, _ ->
+                        AppAnalytics.setEnabled(this, !enabled)
+                        advancedPage()
+                    }.show()
+            }
         }
         cards.tile(tools,"Connection settings","Wireless debugging and advanced controls") { startActivity(Intent(this,MainActivity::class.java)) }
         cards.label(install,"Installation",23,true,"#F4F6FF")
