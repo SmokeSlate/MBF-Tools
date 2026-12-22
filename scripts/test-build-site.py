@@ -31,7 +31,9 @@ class DownloadPages(unittest.TestCase):
             site["build"](out, items)
             pages = [(out / f).read_text(encoding="utf-8") for f in ("index.html", "releases/index.html", "beta/index.html")]
             for page in pages:
-                self.assertNotIn("<script", page)
+                self.assertEqual(page.lower().count("<script"), 1)
+                self.assertIn('<script defer src="https://umami.smke.gg/script.js" ', page)
+                self.assertNotIn("<script", page.split("</head>")[1].lower())
                 self.assertNotIn("<!-- download --><!-- /download -->", page)
             return pages
 
