@@ -16,6 +16,7 @@ Single-app Quest setup, support, and MBF integration for [mbf-launcher](https://
 - **Wireless ADB pairing** — enter the 6-digit code from Wireless Debugging; the app detects pairing and debug ports automatically.
 - **Mod Beat Saber** targets 1.40.8_7379, checks the available downgrade path and saves copies of five shared files before replacement. Back up your data first. Android app-private data is outside the backup. After verification, setup opens Manage Game.
 - **Manage Game** lists installed mods, the live [Quest 1.40.8 mod list](https://mods.bsquest.xyz/1.40.8_7379.json), BeatSaver maps and playlists, and Quest sabers, notes and walls from [BeatMods](https://beatmods.com/assets?type=saber_whacker%2Cwall_box%2Cnote_cyoob). Downloading a playlist also downloads its missing songs. Importing a local playlist copies only the playlist file.
+- **Advanced > Installation > Patch virtual camera permissions** adds virtual camera access to modded Beat Saber 1.40.8 on Horizon OS v81 or newer. Install BeatCam separately. Back up your data first. Reinstalling the game can erase app-private data and downloaded music packs.
 - **Support and Debug** checks logs locally. You can review the report, share a code in Discord or chat, and approve individual steps from staff.
 - **Advanced** includes the local ADB shell, manual MBF and additional settings.
 

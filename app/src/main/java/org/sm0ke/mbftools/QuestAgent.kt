@@ -286,6 +286,27 @@ internal class QuestAgent private constructor(private val context: Context, priv
         enable(id, true)
     }
 
+    fun patchVirtualCamera(source: SaveSource?): Boolean {
+        val current = status()
+        checkGame(current)
+        val manifest = BeatCam.patch(current) ?: return false
+        check(shell("pm list permissions").lineSequence().any { it.trim() == "permission:${BeatCam.permission}" }) {
+            "Virtual camera support is unavailable. BeatCam requires Horizon OS v81 or newer."
+        }
+        check(current.gameReady()) { "Repair core mods before patching Beat Saber." }
+        check(shell("pidof $GAME || true").isEmpty()) { "Close Beat Saber before applying the patch." }
+        val patch = JSONObject(context.assets.open("setup-1408.json").bufferedReader().use { it.readText() })
+            .put("downgrade_to", JSONObject.NULL).put("remodding", true).put("manifest_mod", manifest)
+        backupSaves(source)
+        request(patch, "Patched") { message ->
+            if (message.startsWith("Reinstalling modded app")) AppPrefs.setGameSetupPending(context, true)
+        }
+        val after = status()
+        check(after.gameReady() && BeatCam.patch(after) == null) { "Could not verify the virtual camera patch. Check Manage Game." }
+        AppPrefs.setGameSetupPending(context, false)
+        return true
+    }
+
     private fun packBytes() = Base64.decode(requireNotNull(targetPack.bundledQmodBase64), Base64.DEFAULT)
 
     private fun backupSaves(source: SaveSource?, snapshotOnly: Boolean = false): String {

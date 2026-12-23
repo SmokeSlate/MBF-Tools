@@ -568,6 +568,16 @@ class QuestActivity : ComponentActivity() {
             }
             null
         }
+        if (version == TARGET && pending == null) {
+            action("Patch virtual camera permissions", parent = install) {
+                confirm("Patch Beat Saber for BeatCam?",
+                    "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. Close the game first.\n\n" +
+                    "MBF Tools will back up shared saves and reinstall Beat Saber with virtual camera access if needed. " +
+                    "App-private data and downloaded music packs can be lost. This does not install BeatCam.") {
+                    patchVirtualCamera()
+                }
+            }
+        }
         val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
         val remove = action(getString(R.string.unmod_game),parent=install) { current?.let { confirmRemoval(it,null) } }
         remove.setTextColor(android.graphics.Color.parseColor("#FFB9B4"))
@@ -607,6 +617,21 @@ class QuestActivity : ComponentActivity() {
                 status.text = getString(R.string.game_version_verified,game.version)
                 intent.removeExtra("verifiedVersion")
             }
+        }
+    }
+
+    private fun patchVirtualCamera(source: SaveSource? = null) {
+        backGuard.isEnabled = true
+        job("Checking and patching virtual camera permissions…", {
+            QuestAgent.use(applicationContext) { patchVirtualCamera(source) }
+        }, failure = {
+            backGuard.isEnabled = false
+            status.text = it
+        }, saveRetry = { patchVirtualCamera(it) }) { changed ->
+            backGuard.isEnabled = false
+            showText("Virtual camera permissions", if (changed)
+                "Beat Saber was patched. Install BeatCam separately." else
+                "Beat Saber already has virtual camera access. No changes were needed.")
         }
     }
 
