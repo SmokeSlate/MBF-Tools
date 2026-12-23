@@ -173,16 +173,22 @@ internal class QuestAgent private constructor(private val context: Context, priv
                 val result = request(JSONObject().put("type","RemoveMod").put("id",id),"Mods")
                 check(result.mods().none { it.getString("id") == id }) { "Removal was not confirmed." }
             }
-            "mod-enable", "mod-disable" -> enable(id, action == "mod-enable")
+            "mod-enable", "mod-disable" -> enable(id, action == "mod-enable", game = current)
             else -> error("Unsupported action.")
         }
     }
 
-    private fun enable(id: String, enabled: Boolean, progress: ((String) -> Unit)? = null) {
+    var cameraPatchNeeded = false
+        private set
+
+    private fun enable(id: String, enabled: Boolean, progress: ((String) -> Unit)? = null, game: JSONObject? = null) {
         val updated = request(JSONObject().put("type","SetModsEnabled")
             .put("statuses", JSONObject().put(id, enabled)), "ModSyncResult", progress)
         check(updated.mods().any { it.getString("id") == id && it.getBoolean("is_enabled") == enabled }) {
             "The requested mod state was not confirmed."
+        }
+        if (enabled && game != null && !BeatCam.enabled(game)) {
+            cameraPatchNeeded = cameraPatchNeeded || needsCameraPatch(game, updated)
         }
     }
 
@@ -252,7 +258,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
                 checkGame(current, importTarget(id, gameVersion))
                 checkEffectSupport(id, manifest.optString("version"), installed)
                 check(import(bytes,"$base.qmod","ImportedMod").getString("imported_id") == id)
-                enable(id,true)
+                enable(id, true, game = current)
             }
             Library.Maps -> {
                 localManifest(bytes,kind)
@@ -284,7 +290,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
         }
         val result = import(bytes, "install.qmod", "ImportedMod")
         check(result.getString("imported_id") == id)
-        enable(id, true)
+        enable(id, true, game = current)
     }
 
     private fun patchTemplate(): JSONObject {
@@ -301,10 +307,20 @@ internal class QuestAgent private constructor(private val context: Context, priv
         if (receipt.optBoolean("did_remove_dlc")) AppLog.warn("Setup","Downloaded music packs need to be downloaded again.")
     }
 
-    fun patchVirtualCamera(source: SaveSource?): Boolean {
+    private fun supportsCamera() = shell("pm list permissions").lineSequence().any {
+        it.trim() == "permission:${BeatCam.permission}"
+    }
+
+    // A failed optional check must not turn an installed mod into an import error.
+    fun needsCameraPatch(game: JSONObject, mods: JSONObject = game) = runCatching {
+        BeatCam.needsPatch(game, mods) && supportsCamera()
+    }.onFailure { AppLog.warn("Mods", "Could not check virtual camera permissions.") }.getOrDefault(false)
+
+    fun patchVirtualCamera(source: SaveSource?, prompted: Boolean): Boolean {
         val current = status()
         checkGame(current)
-        check(shell("pm list permissions").lineSequence().any { it.trim() == "permission:${BeatCam.permission}" }) {
+        check(!prompted || BeatCam.enabled(current)) { "BeatCam is no longer enabled. No changes made." }
+        check(supportsCamera()) {
             "Virtual camera support is unavailable. BeatCam requires Horizon OS v81 or newer."
         }
         val manifest = BeatCam.patch(current) ?: return false

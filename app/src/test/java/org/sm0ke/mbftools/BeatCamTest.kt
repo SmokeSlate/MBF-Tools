@@ -38,6 +38,30 @@ class BeatCamTest {
         assertNull(BeatCam.patch(status(fixed), 34))
     }
 
+    @Test fun requiresEnabledBeatCamAndMissingCameraSupportOnReadyGame() {
+        val state = status(xml)
+        val game = state.getJSONObject("app_info").put("version", TARGET)
+            .put("loader_installed", "Scotland2").put("obb_present", true)
+        state.put("core_mods", JSONObject().put("core_mod_install_status", "Ready"))
+            .put("modloader_install_status", "Ready")
+        assertFalse(BeatCam.needsPatch(state))
+        val mod = JSONObject().put("id", "other").put("name", "BeatCam").put("is_enabled", true)
+        val receipt = JSONObject().put("installed_mods", org.json.JSONArray().put(mod))
+        assertFalse(BeatCam.needsPatch(state, receipt))
+        mod.put("id", "beatcam").put("is_enabled", false)
+        assertFalse(BeatCam.needsPatch(state, receipt))
+        mod.put("is_enabled", true)
+        assertTrue(BeatCam.needsPatch(state, receipt))
+        state.put("installed_mods", receipt.getJSONArray("installed_mods"))
+        assertTrue(BeatCam.needsPatch(state))
+        game.put("loader_installed", JSONObject.NULL)
+        assertFalse(BeatCam.needsPatch(state))
+        game.put("loader_installed", "Scotland2").put("version", "1.45.3_1234")
+        assertFalse(BeatCam.needsPatch(state))
+        game.put("version", TARGET).put("manifest_xml", BeatCam.patch(state))
+        assertFalse(BeatCam.needsPatch(state))
+    }
+
     @Test fun ordinarySetupDoesNotRequestVirtualCameraAccess() {
         assertFalse(xml.contains(BeatCam.permission))
         assertFalse(versionManifest(xml, TARGET).contains(BeatCam.permission))

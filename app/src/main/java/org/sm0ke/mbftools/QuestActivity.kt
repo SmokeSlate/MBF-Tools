@@ -75,6 +75,7 @@ class QuestActivity : ComponentActivity() {
     private val setupTarget get() = intent.getStringExtra("setupTarget") ?: TARGET
     private val setupLocked get()=(page=="setup" && installing) || intent.getBooleanExtra("duringSetup",false)
     private lateinit var progress: ProgressBar
+    private var cameraPromptShown = false
     private var running = false
     private var installing = false
     private var installTimer: kotlinx.coroutines.Job? = null
@@ -445,7 +446,10 @@ class QuestActivity : ComponentActivity() {
             chooseFilter(listOf("All mods","Enabled","Disabled","Recommended"))
             val retry = action("Refresh installed mods") { gamePage() }
             val reconnect = action("Check connection") { startActivity(Intent(this, GuideActivity::class.java)) }
-            job("Reading installed mods", { QuestAgent.use(applicationContext) { status() } }, passive = true) { state ->
+            job("Reading installed mods", { QuestAgent.use(applicationContext) {
+                val state = status()
+                state to needsCameraPatch(state)
+            } }, passive = true) { (state, needsPatch) ->
                 retry.isVisible = false
                 reconnect.isVisible = false
                 val app = state.optJSONObject("app_info")
@@ -466,6 +470,7 @@ class QuestActivity : ComponentActivity() {
                     action("Advanced · Open MBF") { manualMbf() }
                     return@job
                 }
+                offerCameraPatch(needsPatch)
                 val installed = state.mods()
                 catalog.installed = installed.map { it.getString("id") }.toSet()
                 val core = installed.filter { it.optBoolean("is_core") || it.getString("id") in QuestAgent.CORE_IDS }
@@ -504,6 +509,10 @@ class QuestActivity : ComponentActivity() {
             }
         } else libraryPage(tab)
     }
+
+    private data class InstallationStatus(
+        val game: GameInstallation?, val launchable: Boolean, val ready: Boolean, val needsPatch: Boolean
+    )
 
     private fun advancedPage() {
         title("")
@@ -573,12 +582,7 @@ class QuestActivity : ComponentActivity() {
         }
         val camera = if (version == TARGET && pending == null) {
             action("Patch virtual camera permissions", parent = install) {
-                confirm("Patch Beat Saber for BeatCam?",
-                    "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. Close the game first.\n\n" +
-                    "MBF Tools will back up shared saves and reinstall Beat Saber with virtual camera access if needed. " +
-                    "App-private data and downloaded music packs can be lost. This does not install BeatCam.") {
-                    patchVirtualCamera()
-                }
+                confirmCameraPatch(prompted = false)
             }
         } else null
         val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
@@ -595,12 +599,13 @@ class QuestActivity : ComponentActivity() {
         cards.tile(install,"Diagnostics","Check this Quest and review the local log") { startActivity(support(this)) }
         job("", { QuestAgent.use(applicationContext) {
             val state = status()
-            Triple(state.installation(), state.canResumeLaunch(), state.gameReady())
+            InstallationStatus(state.installation(), state.canResumeLaunch(), state.gameReady(),
+                pending == null && needsCameraPatch(state))
         } }, passive = true, failure = {
             loader.text = getString(R.string.status_unavailable)
             status.text = it
             action("Retry game check",parent=install) { advancedPage() }
-        }) { (game, launchable, ready) ->
+        }) { (game, launchable, ready, needsPatch) ->
             if (game == null) {
                 loader.text = getString(R.string.game_not_installed)
                 action("Open Meta Store",parent=install) { openGameStore() }
@@ -608,7 +613,10 @@ class QuestActivity : ComponentActivity() {
             }
             current = game
             loader.text = game.loader ?: getString(R.string.game_official)
-            camera?.let { availability(it, ready) }
+            camera?.let {
+                availability(it, ready)
+                offerCameraPatch(needsPatch)
+            }
             availability(change,true)
             availability(remove,game.modded)
             if (launchable && AppPrefs.isGameSetupPending(this)) {
@@ -625,17 +633,36 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
-    private fun patchVirtualCamera(source: SaveSource? = null) {
+    private fun offerCameraPatch(needed: Boolean) {
+        if (!needed || cameraPromptShown || setupLocked || AppPrefs.requestedVersion(this) != null) return
+        cameraPromptShown = true
+        confirmCameraPatch(prompted = true)
+    }
+
+    private fun confirmCameraPatch(prompted: Boolean) {
+        val reason = if (prompted) "BeatCam is enabled, but Beat Saber needs virtual camera access. " +
+            "You can patch later in Advanced > Installation."
+        else "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. This does not install BeatCam."
+        AlertDialog.Builder(this)
+            .setTitle("Patch Beat Saber for BeatCam?")
+            .setMessage("$reason\n\nClose Beat Saber first. MBF Tools will back up shared saves and reinstall " +
+                "the game if needed. App-private data and downloaded music packs can be lost.")
+            .setNegativeButton(if (prompted) "Later" else "Cancel", null)
+            .setPositiveButton("Patch Beat Saber") { _, _ -> patchVirtualCamera(prompted) }
+            .show()
+    }
+
+    private fun patchVirtualCamera(prompted: Boolean, source: SaveSource? = null) {
         backGuard.isEnabled = true
         job("Checking and patching virtual camera permissions…", {
-            QuestAgent.use(applicationContext) { patchVirtualCamera(source) }
+            QuestAgent.use(applicationContext) { patchVirtualCamera(source, prompted) }
         }, failure = {
             backGuard.isEnabled = false
             status.text = it
-        }, saveRetry = { patchVirtualCamera(it) }) { changed ->
+        }, saveRetry = { patchVirtualCamera(prompted, it) }) { changed ->
             backGuard.isEnabled = false
             showText("Virtual camera permissions", if (changed)
-                "Beat Saber was patched. Install BeatCam separately." else
+                "Beat Saber was patched. Restart the game to use virtual camera support." else
                 "The virtual camera patch is already present. No changes were needed.")
         }
     }
@@ -722,16 +749,20 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
+    private val manualBrowser = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        // Advanced refreshes in onResume. Manage Game also needs a fresh mod list after MBF.
+        if (page == "game") gamePage()
+    }
+
     private fun manualMbf() {
         job("Connecting to MBF", {
             val device = headset()
             val url = BridgeManager.startOrGetBrowserUrl(this,MbfConfig.APP_URL)
-            val version = BeatSaberVersionResolver.resolveVersionTag(this,GAME,device)
             Intent(this,BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL,url)
-                .putExtra(BrowserActivity.EXTRA_ENABLE_RECOMMENDED_MOD_PACK_PROMPT,true)
                 .putExtra(BrowserActivity.EXTRA_CONNECTED_DEVICE_NAME,device)
-                .putExtra(BrowserActivity.EXTRA_BEAT_SABER_VERSION_TAG,version)
-        }) { startActivity(it) }
+        }) { manualBrowser.launch(it) }
     }
 
     private fun editMod(op: String, id: String, fromPlan: Boolean = false) {
@@ -740,8 +771,17 @@ class QuestActivity : ComponentActivity() {
             job(label, {
                 QuestAgent.use(applicationContext) {
                     if (op == "mod-add") addMod(id) else change(id,op)
+                    cameraPatchNeeded
                 }
-            }) { if (fromPlan) status.text = "Change applied. Restart Beat Saber." else gamePage() }
+            }) { needsPatch ->
+                if (fromPlan) {
+                    status.text = "Change applied. Restart Beat Saber."
+                    offerCameraPatch(needsPatch)
+                } else {
+                    // Let the refreshed mod list finish before offering a patch.
+                    gamePage()
+                }
+            }
         }
     }
 
@@ -752,7 +792,11 @@ class QuestActivity : ComponentActivity() {
             status.text = previous
             finished(message, success)
         }
-        job(label, { QuestAgent.use(applicationContext, operation) }, failure = { done(it, false) }) { done(it, true) }
+        job(label, { QuestAgent.use(applicationContext) { operation() to cameraPatchNeeded } },
+            failure = { done(it, false) }) { (message, needsPatch) ->
+            done(message, true)
+            offerCameraPatch(needsPatch)
+        }
     }
 
     private fun chooseFiles() {
@@ -781,11 +825,14 @@ class QuestActivity : ComponentActivity() {
                             importLocal(bytes,extension,kind)
                             "$name · Imported"
                         }.getOrElse { "$name · ${it.message ?: "Import failed"}" }
+                    } to cameraPatchNeeded
+                }
+            }) { (results, needsPatch) ->
+                showText("Import results",results.joinToString("\n")).setOnDismissListener {
+                    if (!isFinishing && !isDestroyed) {
+                        gamePage(if (needsPatch) Library.Mods else currentLibrary)
                     }
                 }
-            }) { results ->
-                gamePage(currentLibrary)
-                showText("Import results",results.joinToString("\n"))
             }
         }
     }
@@ -1043,8 +1090,8 @@ class QuestActivity : ComponentActivity() {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("MBF Tools",value))
     }
 
-    private fun showText(label: String, value: String) {
-        AlertDialog.Builder(this).setTitle(label).setMessage(value)
+    private fun showText(label: String, value: String): AlertDialog {
+        return AlertDialog.Builder(this).setTitle(label).setMessage(value)
             .setPositiveButton("Copy") { _, _ -> copy(value) }.setNegativeButton("Close",null).show()
     }
 
