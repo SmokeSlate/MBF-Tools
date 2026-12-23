@@ -20,6 +20,13 @@ class BeatCamTest {
         assertThrows(IllegalStateException::class.java) { BeatCam.patch(status(xml.replace(GAME, "other"))) }
     }
 
+    @Test fun completesExistingHorizonDeclarationWithoutLoweringTarget() {
+        val sdk = """<h:uses-horizonos-sdk xmlns:h="http://schemas.horizonos/sdk" h:minSdkVersion="79" h:targetSdkVersion="85"/>"""
+        val patched = requireNotNull(BeatCam.patch(status(xml.replace("</manifest>", "$sdk</manifest>"))))
+        assertTrue(patched.contains("targetSdkVersion=\"85\""))
+        assertNull(BeatCam.patch(status(patched)))
+    }
+
     @Test fun ordinarySetupDoesNotRequestVirtualCameraAccess() {
         assertFalse(xml.contains(BeatCam.permission))
         assertFalse(versionManifest(xml, TARGET).contains(BeatCam.permission))

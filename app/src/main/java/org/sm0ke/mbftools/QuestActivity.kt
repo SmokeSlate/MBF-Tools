@@ -631,7 +631,7 @@ class QuestActivity : ComponentActivity() {
             backGuard.isEnabled = false
             showText("Virtual camera permissions", if (changed)
                 "Beat Saber was patched. Install BeatCam separately." else
-                "Beat Saber already has virtual camera access. No changes were needed.")
+                "The virtual camera patch is already present. No changes were needed.")
         }
     }
 
