@@ -138,6 +138,7 @@ jobs:
         working-directory: mbf-source
         run: |
           pnpm install --frozen-lockfile --config.dangerouslyAllowAllBuilds=true
+          (cd mbf-site && node ../../web/test-hook-updates.cjs)
           pnpm -r --filter 'mbf-site...' build
           cmp mbf-site/public/mbf-agent mbf-site/dist/mbf-agent
 

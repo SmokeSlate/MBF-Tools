@@ -53,13 +53,31 @@ internal fun localManifest(bytes: ByteArray, kind: Library): JSONObject {
     return requireNotNull(manifest) { "Missing $filename. Choose a single Quest mod or map archive." }
 }
 
-internal fun localModId(manifest: JSONObject): String {
+internal const val HOOK_ID = "beatsaber-hook"
+
+internal fun importTarget(id: String, gameVersion: String) = if (id == HOOK_ID) gameVersion else TARGET
+
+internal fun localModId(manifest: JSONObject, installed: List<JSONObject> = emptyList(), gameVersion: String = TARGET): String {
     val id = manifest.getString("id")
-    require(id.isNotBlank() && id !in QuestAgent.CORE_IDS && id != PACK_ID) { "Use setup to manage core mods." }
+    if (id == HOOK_ID) {
+        val current = installed.singleOrNull { it.optString("id") == id }?.optString("version").orEmpty()
+        val next = manifest.optString("version")
+        val release = Regex("""\d{1,8}\.\d{1,8}\.\d{1,8}""")
+        require(manifest.optBoolean("isLibrary") && manifest.optString("modloader") == "Scotland2" &&
+            release.matches(current) && release.matches(next) &&
+            current.substringBefore('.') == next.substringBefore('.') &&
+            AppUpdater.compareVersionLabels(next, current) == 1) {
+            "Choose a newer beatsaber-hook QMOD in the installed major version."
+        }
+    } else {
+        require(id.isNotBlank() && id !in QuestAgent.CORE_IDS && id != PACK_ID &&
+            installed.none { it.optString("id") == id && it.optBoolean("is_core") }) { "Use setup to manage core mods." }
+    }
+    val target = importTarget(id, gameVersion)
     require(manifest.optString("packageId").ifBlank { GAME } == GAME &&
-        manifest.optString("packageVersion").ifBlank { TARGET } == TARGET &&
+        manifest.optString("packageVersion").ifBlank { target } == target &&
         manifest.optString("modloader").ifBlank { "Scotland2" } == "Scotland2") {
-        "This mod does not target Beat Saber 1.40.8 with Scotland2."
+        "This mod does not target Beat Saber $target with Scotland2."
     }
     return id
 }

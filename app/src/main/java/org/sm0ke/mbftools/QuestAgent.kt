@@ -134,10 +134,10 @@ internal class QuestAgent private constructor(private val context: Context, priv
 
     fun status() = request(JSONObject().put("type", "GetModStatus"), "ModStatus")
 
-    private fun checkGame(status: JSONObject) {
+    private fun checkGame(status: JSONObject, target: String = TARGET) {
         val app = status.optJSONObject("app_info")
-        check(app?.optString("version") == TARGET && app.optString("loader_installed") == "Scotland2" &&
-            app.optBoolean("obb_present")) { "A modded $TARGET installation with game data is required." }
+        check(target.isNotBlank() && app?.optString("version") == target && app.optString("loader_installed") == "Scotland2" &&
+            app.optBoolean("obb_present")) { "A modded $target installation with game data is required." }
     }
 
     fun disableOptionalMods() {
@@ -245,11 +245,12 @@ internal class QuestAgent private constructor(private val context: Context, priv
         when (kind) {
             Library.Mods -> {
                 val manifest = localManifest(bytes,kind)
-                val id = localModId(manifest)
                 val current = status()
-                checkGame(current)
-                checkEffectSupport(id, manifest.optString("version"), current.mods())
-                check(current.mods().none { it.getString("id") == id && it.optBoolean("is_core") }) { "Core mod protected." }
+                val installed = current.mods()
+                val gameVersion = current.optJSONObject("app_info")?.optString("version").orEmpty()
+                val id = localModId(manifest, installed, gameVersion)
+                checkGame(current, importTarget(id, gameVersion))
+                checkEffectSupport(id, manifest.optString("version"), installed)
                 check(import(bytes,"$base.qmod","ImportedMod").getString("imported_id") == id)
                 enable(id,true)
             }
@@ -424,7 +425,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
     companion object {
         const val AGENT_SHA256 = "ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798"
         val CORE_IDS = setOf("bsml","custom-types","FakeId","lapiz","metacore","paper2_scotland2",
-            "datakeeper","playlistcore","songcore","songdownloader","unicode","beatsaber-hook","tinyxml2",
+            "datakeeper","playlistcore","songcore","songdownloader","unicode",HOOK_ID,"tinyxml2",
             "web-utils","beatsaverplusplus","song-details")
 
         @Synchronized fun <T> use(context: Context, block: QuestAgent.() -> T): T {

@@ -42,3 +42,58 @@ index 30a1705..5b2bd39 100644
    }
  })();
  
+diff --git a/mbf-site/src/components/ModRepoBrowser.tsx b/mbf-site/src/components/ModRepoBrowser.tsx
+index e6ae067..4ea198d 100644
+--- a/mbf-site/src/components/ModRepoBrowser.tsx
++++ b/mbf-site/src/components/ModRepoBrowser.tsx
+@@ -51,7 +51,7 @@ export function ModRepoBrowser(props: ModRepoBrowserProps) {
+                 // We cannot just do it once here since each change to the installed mods requires properties such as
+                 // whether a mod even needs an update or install to be changed.
+                 const displayMods = prepareModRepoForDisplay(
+-                    latestVersions(combinedRepo),
++                    latestVersions(combinedRepo, props.existingMods),
+                     props.existingMods
+                 );
+                 setFlagged(displayMods.filter((mod) => mod.needUpdate));
+@@ -93,7 +93,7 @@ export function ModRepoBrowser(props: ModRepoBrowserProps) {
+                 </button>}
+ 
+             <div className="mod-list fadeIn">
+-                {prepareModRepoForDisplay(latestVersions(modRepo), props.existingMods).map(displayInfo => 
++                {prepareModRepoForDisplay(latestVersions(modRepo, props.existingMods), props.existingMods).map(displayInfo =>
+                     <ModRepoCard
+                             mod={displayInfo.mod}
+                             key={displayInfo.mod.id}
+@@ -132,9 +132,8 @@ function prepareModRepoForDisplay(mods: ModRepoMod[],
+         return {
+             alreadyInstalled: existingInstall !== undefined,
+             needUpdate: existingInstall !== undefined && semverGt(mod.version, existingInstall.version)
+-                // Core mod updates are handled by the core mod index - do not prompt the user to update a core mod
+-                // when the update is yet to be pushed to the core mod index.
+-                && !existingInstall.is_core,
++                // Only offer a core hook update from the game-specific catalog.
++                && (!existingInstall.is_core || (mod.id === "beatsaber-hook" && !mod.global)),
+             mod: mod
+         };
+     }).filter(mod => mod.needUpdate || (!mod.alreadyInstalled && !mod.mod.global)) // Skip any mods that are already installed and up to date, or global mods
+@@ -163,13 +162,18 @@ function prepareModRepoForDisplay(mods: ModRepoMod[],
+ }
+ 
+ // Extracts the latest version of each mod from the provided mods for a given game version.
+-function latestVersions(modsById: VersionedModRepo): ModRepoMod[] {
++function latestVersions(modsById: VersionedModRepo, installed: Mod[]): ModRepoMod[] {
+     const latestVersions: ModRepoMod[] = [];
+     for (const [id, versions] of Object.entries(modsById)) {
+         let latestVer: ModRepoMod | null = null;
+ 
+-        // Find the latest version of this mod.
++        // The global catalog includes incompatible beatsaber-hook majors.
++        // Installed dependents constrain the library to their current major.
++        const hookMajor = id === "beatsaber-hook"
++            ? installed.find(mod => mod.id === id)?.version.split(".")[0]
++            : undefined;
+         for (const [version, mod] of Object.entries(versions)) {
++            if(hookMajor !== undefined && version.split(".")[0] !== hookMajor) continue;
+             if(latestVer === null || semverGt(version, latestVer.version)) {
+                 latestVer = mod;
+             }
