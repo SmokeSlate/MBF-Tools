@@ -286,16 +286,50 @@ internal class QuestAgent private constructor(private val context: Context, priv
         enable(id, true)
     }
 
+    private fun patchTemplate(): JSONObject {
+        val patch = JSONObject(context.assets.open("setup-1408.json").bufferedReader().use { it.readText() })
+        check(patch.getString("downgrade_to") == TARGET)
+        return patch
+    }
+
+    private fun applyPatch(patch: JSONObject, progress: InstallProgress? = null) {
+        val receipt = request(patch, "Patched") { message ->
+            if (message.startsWith("Reinstalling modded app")) AppPrefs.setGameSetupPending(context, true)
+            progress?.agent(message)
+        }
+        if (receipt.optBoolean("did_remove_dlc")) AppLog.warn("Setup","Downloaded music packs need to be downloaded again.")
+    }
+
+    fun patchVirtualCamera(source: SaveSource?): Boolean {
+        val current = status()
+        checkGame(current)
+        check(shell("pm list permissions").lineSequence().any { it.trim() == "permission:${BeatCam.permission}" }) {
+            "Virtual camera support is unavailable. BeatCam requires Horizon OS v81 or newer."
+        }
+        val manifest = BeatCam.patch(current) ?: return false
+        check(current.gameReady()) { "Repair core mods before patching Beat Saber." }
+        check(shell("pidof $GAME || true").isEmpty()) { "Close Beat Saber before applying the patch." }
+        val patch = patchTemplate()
+            .put("downgrade_to", JSONObject.NULL).put("remodding", true).put("manifest_mod", manifest)
+        backupSaves(source)
+        applyPatch(patch)
+        val after = status()
+        check(after.gameReady() && BeatCam.patch(after) == null) { "Could not verify the virtual camera patch. Check Manage Game." }
+        AppPrefs.setGameSetupPending(context, false)
+        return true
+    }
+
     private fun packBytes() = Base64.decode(requireNotNull(targetPack.bundledQmodBase64), Base64.DEFAULT)
 
     private fun backupSaves(source: SaveSource?, snapshotOnly: Boolean = false): String {
         // Paths are resolved by the paired headset shell.
         val storage = "/sdcard"
         val path = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
-        val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path)
+        val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path) { saved ->
+            AppPrefs.rememberBackup(context, saved)
+            AppLog.info("Setup", "Shared save backup saved to $saved")
+        }
         if (snapshotOnly) backup.snapshot(::shell) else backup.stage(source, ::shell)
-        AppPrefs.rememberBackup(context, path)
-        AppLog.info("Setup", "Shared save backup saved to $path")
         return path
     }
 
@@ -323,8 +357,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
         val repair = core.optString("core_mod_install_status") != "Ready" || before.optString("modloader_install_status") != "Ready"
         progress.route(route, repair)
         if (route != SetupRoute.MODS) {
-            val patch = JSONObject(context.assets.open("setup-1408.json").bufferedReader().use { it.readText() })
-            check(patch.getString("downgrade_to") == TARGET)
+            val patch = patchTemplate()
             if (target != TARGET) {
                 val xml = if (route == SetupRoute.PATCH) app.getString("manifest_xml") else
                     request(JSONObject().put("type","GetDowngradedManifest").put("version",target),
@@ -336,11 +369,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
             shell("am force-stop $GAME")
             backupSaves(saveSource)
             progress.stage(InstallPhase.PATCH, 6, "Preparing Beat Saber ${target.substringBefore('_')}")
-            val receipt = request(patch, "Patched") { message ->
-                if (message.startsWith("Reinstalling modded app")) AppPrefs.setGameSetupPending(context, true)
-                progress.agent(message)
-            }
-            if (receipt.optBoolean("did_remove_dlc")) AppLog.warn("Setup","Downloaded music packs need to be downloaded again.")
+            applyPatch(patch, progress)
         } else if (repair) {
             progress.stage(InstallPhase.PATCH, 10, "Repairing core mods")
             AppPrefs.setGameSetupPending(context, true)

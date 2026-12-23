@@ -38,6 +38,15 @@ class SetupRecoveryTest {
         return result.trim()
     }
 
+    @Test fun recordsOnlyCompletedBackupsEvenIfStagingStops() {
+        var latest = "previous"
+        val backup = SharedSaveBackup("game", "keeper", "new") { latest = it }
+        assertThrows(IllegalStateException::class.java) { backup.stage(null) { error("Snapshot failed") } }
+        assertEquals("previous", latest)
+        assertThrows(SaveConflict::class.java) { backup.stage(null) { "PlayerData.dat" } }
+        assertEquals("new", latest)
+    }
+
     @Test fun unmodSnapshotLeavesBothOriginalsAlone() {
         val active = temp.newFolder("active").resolve("PlayerData.dat").apply { writeText("game") }
         val keeper = temp.newFolder("keeper").resolve("PlayerData.dat").apply { writeText("keeper") }
