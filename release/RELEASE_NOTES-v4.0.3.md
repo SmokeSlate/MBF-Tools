@@ -6,9 +6,13 @@ Advanced MBF now offers compatible BS-Hook updates even when Beat Saber lists BS
 
 ## Virtual camera permissions
 
-On Horizon OS v81 or newer, open **Advanced > Installation > Patch virtual camera permissions** for modded Beat Saber 1.40.8. Install BeatCam separately.
+Install BeatCam separately. When you enable BeatCam on modded Beat Saber 1.40.8, MBF Tools checks for virtual camera access. This requires Horizon OS v81 or newer. If the patch is missing, choose **Patch Beat Saber** or **Later**. You can also patch from **Advanced > Installation**.
 
 Close Beat Saber and back up your data first. If the patch is needed, MBF Tools backs up shared saves and reinstalls the game. App-private data and downloaded music packs can be lost.
+
+## Advanced MBF
+
+**Advanced > Open MBF** no longer shows the recommended mods popup or the **Rec Mods** button. Guided setup still includes recommended mods. After enabling BeatCam in MBF, close MBF to check whether the game needs the patch.
 
 ## Install
 

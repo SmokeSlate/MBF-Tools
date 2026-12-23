@@ -316,10 +316,10 @@ internal class QuestAgent private constructor(private val context: Context, priv
         BeatCam.needsPatch(game, mods) && supportsCamera()
     }.onFailure { AppLog.warn("Mods", "Could not check virtual camera permissions.") }.getOrDefault(false)
 
-    fun patchVirtualCamera(source: SaveSource?, prompted: Boolean): Boolean {
+    fun patchVirtualCamera(source: SaveSource?, detectedBeatCam: Boolean): Boolean {
         val current = status()
         checkGame(current)
-        check(!prompted || BeatCam.enabled(current)) { "BeatCam is no longer enabled. No changes made." }
+        check(!detectedBeatCam || BeatCam.enabled(current)) { "BeatCam is no longer enabled. No changes made." }
         check(supportsCamera()) {
             "Virtual camera support is unavailable. BeatCam requires Horizon OS v81 or newer."
         }

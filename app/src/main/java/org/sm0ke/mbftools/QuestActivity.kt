@@ -582,7 +582,7 @@ class QuestActivity : ComponentActivity() {
         }
         val camera = if (version == TARGET && pending == null) {
             action("Patch virtual camera permissions", parent = install) {
-                confirmCameraPatch(prompted = false)
+                confirmCameraPatch(detectedBeatCam = false)
             }
         } else null
         val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
@@ -635,31 +635,33 @@ class QuestActivity : ComponentActivity() {
 
     private fun offerCameraPatch(needed: Boolean) {
         if (!needed || cameraPromptShown || setupLocked || AppPrefs.requestedVersion(this) != null) return
+        // The user may have opened Add Mods while the background status check was running.
+        if (page == "game") catalog.returnToLibrary()
         cameraPromptShown = true
-        confirmCameraPatch(prompted = true)
+        confirmCameraPatch(detectedBeatCam = true)
     }
 
-    private fun confirmCameraPatch(prompted: Boolean) {
-        val reason = if (prompted) "BeatCam is enabled, but Beat Saber needs virtual camera access. " +
+    private fun confirmCameraPatch(detectedBeatCam: Boolean) {
+        val reason = if (detectedBeatCam) "BeatCam is enabled, but Beat Saber needs virtual camera access. " +
             "You can patch later in Advanced > Installation."
         else "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. This does not install BeatCam."
         AlertDialog.Builder(this)
             .setTitle("Patch Beat Saber for BeatCam?")
             .setMessage("$reason\n\nClose Beat Saber first. MBF Tools will back up shared saves and reinstall " +
                 "the game if needed. App-private data and downloaded music packs can be lost.")
-            .setNegativeButton(if (prompted) "Later" else "Cancel", null)
-            .setPositiveButton("Patch Beat Saber") { _, _ -> patchVirtualCamera(prompted) }
+            .setNegativeButton(if (detectedBeatCam) "Later" else "Cancel", null)
+            .setPositiveButton("Patch Beat Saber") { _, _ -> patchVirtualCamera(detectedBeatCam) }
             .show()
     }
 
-    private fun patchVirtualCamera(prompted: Boolean, source: SaveSource? = null) {
+    private fun patchVirtualCamera(detectedBeatCam: Boolean, source: SaveSource? = null) {
         backGuard.isEnabled = true
         job("Checking and patching virtual camera permissions…", {
-            QuestAgent.use(applicationContext) { patchVirtualCamera(source, prompted) }
+            QuestAgent.use(applicationContext) { patchVirtualCamera(source, detectedBeatCam) }
         }, failure = {
             backGuard.isEnabled = false
             status.text = it
-        }, saveRetry = { patchVirtualCamera(prompted, it) }) { changed ->
+        }, saveRetry = { patchVirtualCamera(detectedBeatCam, it) }) { changed ->
             backGuard.isEnabled = false
             showText("Virtual camera permissions", if (changed)
                 "Beat Saber was patched. Restart the game to use virtual camera support." else
@@ -795,7 +797,8 @@ class QuestActivity : ComponentActivity() {
         job(label, { QuestAgent.use(applicationContext) { operation() to cameraPatchNeeded } },
             failure = { done(it, false) }) { (message, needsPatch) ->
             done(message, true)
-            offerCameraPatch(needsPatch)
+            // Closing Add Mods refreshes the installed list, which verifies the patch is still needed.
+            if (needsPatch && !cameraPromptShown) catalog.returnToLibrary()
         }
     }
 
