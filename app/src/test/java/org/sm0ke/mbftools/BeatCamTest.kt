@@ -27,6 +27,17 @@ class BeatCamTest {
         assertNull(BeatCam.patch(status(patched)))
     }
 
+    @Test fun repairsExpiredCameraPermissionAndKeepsOtherLimits() {
+        val ready = requireNotNull(BeatCam.patch(status(xml), 34))
+        val capped = ready.replace(BeatCam.permission + "\"", BeatCam.permission + "\" android:maxSdkVersion=\"33\"")
+            .replace("</manifest>", """<uses-permission android:name="other" android:maxSdkVersion="28"/></manifest>""")
+        assertNull(BeatCam.patch(status(capped), 33))
+        val fixed = requireNotNull(BeatCam.patch(status(capped), 34))
+        assertTrue(fixed.contains("android:maxSdkVersion=\"28\""))
+        assertFalse(fixed.contains("android:maxSdkVersion=\"33\""))
+        assertNull(BeatCam.patch(status(fixed), 34))
+    }
+
     @Test fun ordinarySetupDoesNotRequestVirtualCameraAccess() {
         assertFalse(xml.contains(BeatCam.permission))
         assertFalse(versionManifest(xml, TARGET).contains(BeatCam.permission))

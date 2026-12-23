@@ -166,6 +166,8 @@ class QuestActivity : ComponentActivity() {
 
     private val lockedControls = mutableListOf<View>()
 
+    private var backupButton: Button? = null
+
     private fun busy(value: Boolean) {
         running = value
         progress.isVisible = value && !installing
@@ -186,6 +188,7 @@ class QuestActivity : ComponentActivity() {
         } else {
             lockedControls.forEach { it.isEnabled = true }
             lockedControls.clear()
+            backupButton?.isVisible = AppPrefs.lastGameBackup(this) != null
         }
         refreshGameButton()
     }
@@ -537,10 +540,10 @@ class QuestActivity : ComponentActivity() {
         detail("Game version",version ?: getString(R.string.game_not_installed))
         val loader = detail("Mod loader",if (version == null) getString(R.string.game_not_installed) else "Checking…")
         val pending = AppPrefs.requestedVersion(this)
-        val backup = AppPrefs.lastGameBackup(this)
-        if (backup != null) action("Last save backup",parent=tools) {
+        backupButton = action("Last save backup",parent=tools) {
+            val backup = AppPrefs.lastGameBackup(this) ?: return@action
             showText("Shared save backup","$backup\n\nOnly shared saves are backed up. The official game does not automatically import this folder.")
-        }
+        }.apply { isVisible = AppPrefs.lastGameBackup(this@QuestActivity) != null }
         if (version == null && packageId == GAME) {
             cards.tile(install,"Install Beat Saber","Get the official game from the Meta Store") { openGameStore() }
             action("Check installation",parent=install) { advancedPage() }
@@ -568,7 +571,7 @@ class QuestActivity : ComponentActivity() {
             }
             null
         }
-        if (version == TARGET && pending == null) {
+        val camera = if (version == TARGET && pending == null) {
             action("Patch virtual camera permissions", parent = install) {
                 confirm("Patch Beat Saber for BeatCam?",
                     "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. Close the game first.\n\n" +
@@ -577,7 +580,7 @@ class QuestActivity : ComponentActivity() {
                     patchVirtualCamera()
                 }
             }
-        }
+        } else null
         val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
         val remove = action(getString(R.string.unmod_game),parent=install) { current?.let { confirmRemoval(it,null) } }
         remove.setTextColor(android.graphics.Color.parseColor("#FFB9B4"))
@@ -586,17 +589,18 @@ class QuestActivity : ComponentActivity() {
             button.alpha = if (enabled) 1f else 0.43f
         }
         resume?.let { availability(it,false) }
+        camera?.let { availability(it, false) }
         availability(change,false)
         availability(remove,false)
         cards.tile(install,"Diagnostics","Check this Quest and review the local log") { startActivity(support(this)) }
         job("", { QuestAgent.use(applicationContext) {
             val state = status()
-            state.installation() to state.canResumeLaunch()
+            Triple(state.installation(), state.canResumeLaunch(), state.gameReady())
         } }, passive = true, failure = {
             loader.text = getString(R.string.status_unavailable)
             status.text = it
             action("Retry game check",parent=install) { advancedPage() }
-        }) { (game, launchable) ->
+        }) { (game, launchable, ready) ->
             if (game == null) {
                 loader.text = getString(R.string.game_not_installed)
                 action("Open Meta Store",parent=install) { openGameStore() }
@@ -604,6 +608,7 @@ class QuestActivity : ComponentActivity() {
             }
             current = game
             loader.text = game.loader ?: getString(R.string.game_official)
+            camera?.let { availability(it, ready) }
             availability(change,true)
             availability(remove,game.modded)
             if (launchable && AppPrefs.isGameSetupPending(this)) {

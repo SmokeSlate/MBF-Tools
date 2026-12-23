@@ -9,7 +9,8 @@ internal class SaveConflict(val names: List<String>) :
 internal class SharedSaveBackup(
     private val game: String,
     private val keeper: String,
-    private val backup: String
+    private val backup: String,
+    private val onSnapshot: (String) -> Unit = {}
 ) {
     private val names = "PlayerData.dat PlayerData.dat.bak AvatarData.dat ControllerProfiles.dat ControllerProfiles.dat.bak"
 
@@ -31,7 +32,7 @@ internal class SharedSaveBackup(
                 if [ -f $backup/${'$'}f ] && ! cmp -s $backup/${'$'}f $backup/datakeeper/${'$'}f; then echo ${'$'}f; fi
               fi
             done
-        """.trimIndent()).lines().filter { it.isNotBlank() }
+        """.trimIndent()).lines().filter { it.isNotBlank() }.also { onSnapshot(backup) }
 
     fun stage(choice: SaveSource?, run: (String) -> String) {
         val conflicts = snapshot(run)

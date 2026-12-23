@@ -325,10 +325,11 @@ internal class QuestAgent private constructor(private val context: Context, priv
         // Paths are resolved by the paired headset shell.
         val storage = "/sdcard"
         val path = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
-        val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path)
+        val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path) { saved ->
+            AppPrefs.rememberBackup(context, saved)
+            AppLog.info("Setup", "Shared save backup saved to $saved")
+        }
         if (snapshotOnly) backup.snapshot(::shell) else backup.stage(source, ::shell)
-        AppPrefs.rememberBackup(context, path)
-        AppLog.info("Setup", "Shared save backup saved to $path")
         return path
     }
 
