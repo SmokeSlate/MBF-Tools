@@ -18,6 +18,9 @@ internal object LibraryDiagnostic {
             context.command(device, "logcat -d -t 5000 | grep -E 'LaunchCheckRequires6dofDialogActivity|com.oculus.guardian.*3dof_enabled' | tail -1", 5000).isNotEmpty()
         }.getOrDefault(false)
         if (trackingBlock) payload.put("recentTrackingWarning", true)
+        if (AppPrefs.getGameId(context)==GAME) runCatching {
+            RecoveryLedger(context.noBackupFilesDir).attach(payload)
+        }
         return payload
     }
 
@@ -59,8 +62,10 @@ internal object LibraryDiagnostic {
     fun summary(payload: JSONObject): String {
         fun count(g: JSONObject?) = if (g==null || !g.optBoolean("available",true)) "unavailable" else g.optInt("count").toString()
         val library = payload.optJSONObject("library")
-        return listOf("Installed mods" to payload.optJSONObject("mods"), "Installed songs" to library?.optJSONObject("songs"),
+        val summary = listOf("Installed mods" to payload.optJSONObject("mods"), "Installed songs" to library?.optJSONObject("songs"),
             "Recently played" to library?.optJSONObject("recent"), "Playlists" to library?.optJSONObject("playlists"))
             .joinToString("\n") { (name,data) -> "$name · ${count(data)}" }
+        val events = payload.optJSONObject("troubleshooting")?.optJSONArray("events")?.length() ?: 0
+        return if (events>0) "$summary\nTroubleshooting history · $events entries" else summary
     }
 }

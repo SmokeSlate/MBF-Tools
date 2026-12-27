@@ -79,6 +79,11 @@ object DiagnosticsCollector {
                 .put("logStats", collectLogStats(logLines))
                 .put("logs", JSONArray(logLines))
                 .put("logsText", logLines.joinToString("\n"))
+                .also { payload ->
+                    if (resolvedGameId == GAME) runCatching {
+                        RecoveryLedger(context.noBackupFilesDir).attach(payload)
+                    }
+                }
     }
 
     private fun collectAppInfo(context: Context): JSONObject {

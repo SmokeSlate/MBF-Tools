@@ -1048,6 +1048,20 @@ class QuestActivity : ComponentActivity() {
                 else -> startActivity(Intent(this,SupportActivity::class.java))
             } }.show()
         }
+        if (!setupLocked && !AppPrefs.isGameSetupPending(this)) {
+            action("Automatic troubleshooting",parent=report) {
+                confirm("Run automatic troubleshooting?",
+                    "Close Beat Saber. MBF Tools will check song files, repair trailing NUL bytes, move confirmed broken maps to backup and disable an optional mod in the first crash frame with its required dependents. A crash frame is a clue, not proof. You can restore changes here. No report is sent.") {
+                    job("Checking mods and songs. Keep MBF Tools open.", {
+                        QuestRecovery.run(applicationContext)
+                    }) { summary ->
+                        supportPage()
+                        showText("Automatic troubleshooting",summary)
+                    }
+                }
+            }
+            action("Restore changes",parent=report) { recoveryPage() }
+        }
         action("Check again",parent=report) { supportPage() }
         job("Checking this headset. Logs stay here until you share them.", {
             val payload = LibraryDiagnostic.collectHeadset(applicationContext)
@@ -1108,22 +1122,98 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
+    private fun recoveryPage() {
+        title("Restore changes")
+        job("Reading local recovery records", { RecoveryLedger(noBackupFilesDir).entries() }) { entries ->
+            if (entries.isEmpty()) note("No changes to restore.")
+            entries.forEach { entry ->
+                val label = entry.getString("label")
+                action("Undo · $label") {
+                    confirm("Undo this change?", "$label\n\nClose Beat Saber first. New downloads will be moved to backup. Conflicting files will stay in place.") {
+                        job("Restoring", { QuestRecovery.restore(applicationContext,entry.getString("id")) }) {
+                            recoveryPage()
+                            status.text = "Restored. Restart Beat Saber."
+                        }
+                    }
+                }
+            }
+            action("Back to support") { supportPage() }
+        }
+    }
+
+    private fun libraryStep(token: String, plan: JSONObject, index: Int, step: JSONObject) {
+        val request = runCatching { LibraryRequest.parse(step) }.getOrNull()
+        if (request==null || setupLocked || AppPrefs.isGameSetupPending(this)) {
+            note("This file request is invalid or unavailable during setup.")
+            return
+        }
+        var reviewed: ReviewedResult? = null
+        fun preview(route: ResultRoute, result: ReviewedResult) {
+            AlertDialog.Builder(this).setTitle("Send this result?")
+                .setMessage("Destination · ${route.destination}\n\n${result.text}")
+                .setNegativeButton("Keep local",null)
+                .setPositiveButton("Send result") { _,_ ->
+                    job("Sending the reviewed result", {
+                        route.checkTime()
+                        runCatching { result.send() }.getOrElse {
+                            error("Delivery unconfirmed. Tap the same step to retry this result without repeating the action.")
+                        }
+                    }) { status.text="Sent to ${route.destination}" }
+                }.show()
+        }
+        action("${index+1}. ${request.label}") {
+            job("Checking the destination", {
+                ResultRoute.review(token,plan,index) { url ->
+                    JSONObject(questDownload(url,2048,true,10000).toString(Charsets.UTF_8))
+                }.also { it.checkTime() }
+            }) { route ->
+                val previous = reviewed
+                if (previous!=null) {
+                    preview(route,previous)
+                    return@job
+                }
+                val description = if (request.changes) "Close Beat Saber. You can undo this in Support and Debug."
+                    else "This reads local data only."
+                confirm(if (request.changes) "Apply change?" else "Read on headset?",
+                    "${request.label}\n${request.root}\n\n$description\n\nYou can review the result before sending it to ${route.destination}") {
+                    job("${request.label}…", {
+                        route.checkTime()
+                        QuestRecovery.perform(applicationContext,request,token,index)
+                    }) { result ->
+                        val response = ReviewedResult(result) { body -> DiscordLogRequest.submit(route.url,body) }
+                        reviewed = response
+                        preview(route,response)
+                    }
+                }
+            }
+        }
+    }
+
     private fun planPage(token: String) {
         title("Suggested steps")
-        note("Choose which steps to run. Send Log uploads diagnostics and adds a link to your draft. Anyone with the link can read the report for 30 days. Tap Send in chat to share your message.")
         job("Checking the support link", {
-            val origin = if (intent.getBooleanExtra("staff",false)) ChatLinks.STAFF else DebugShareHelper.currentBackendUrl()
+            val staff = intent.getBooleanExtra("staff",false)
+            val origin = if (staff) ChatLinks.STAFF else DebugShareHelper.currentBackendUrl()
             val bytes = questDownload(origin+"/plan/"+token,8192,true)
             val plan = JSONObject(bytes.toString(Charsets.UTF_8))
             require(plan.getJSONArray("steps").length() in 1..8)
-            plan
-        }) { plan ->
+            plan to DiscordLogRequest.review(token, staff, plan)
+        }) { (plan, discord) ->
+            if (discord != null) {
+                discordLogPage(discord, plan.getLong("expiresAt"))
+                return@job
+            }
+            note("Choose which steps to run. File requests show a separate preview before sending. Send Log uploads diagnostics and adds a link to your draft. Anyone with the link can read the report for 30 days. Tap Send in chat to share your message.")
             val labels = mapOf("log" to "Send Log", "launch" to "Open Beat Saber",
                 "diagnostic" to "Send Log · mods, songs, recent plays and playlists",
                 "screenshot" to "Take a screenshot","video" to "Record a video",
                 "mod-add" to "Add","mod-enable" to "Enable","mod-disable" to "Disable","mod-remove" to "Remove")
             plan.getJSONArray("steps").objects().forEachIndexed { i, step ->
                 val op = step.optString("action")
+                if (intent.getBooleanExtra("staff",false) && op in LibraryRequest.labels) {
+                    libraryStep(token,plan,i,step)
+                    return@forEachIndexed
+                }
                 val label = labels[op] ?: return@forEachIndexed
                 if ((setupLocked || AppPrefs.isGameSetupPending(this)) && (op.startsWith("mod-") || op=="launch")) {
                     note("$label is unavailable during setup.")
@@ -1148,5 +1238,31 @@ class QuestActivity : ComponentActivity() {
             }
             action("Return to chat") { startActivity(SupportChatActivity.intent(this).putExtra("duringSetup",setupLocked)) }
         }
+    }
+
+    private fun discordLogPage(request: DiscordLogRequest, expiresAt: Long) {
+        title("Share diagnostics with Discord?")
+        note("SmokeBot will post your log link in ${request.destination}.")
+        when (request.state) {
+            "sent" -> note("This request has already been completed.")
+            "pending" -> note("This request is being processed. Check Discord before requesting another link.")
+            else -> {
+                note("Accepting uploads device details, installed mods, songs, recent plays, playlists, troubleshooting history and logs. Everyone who can see that channel can open the link. Anyone with the link can read your report for 30 days.")
+                action("Accept and send to Discord", true) {
+                    job("Sending diagnostics to Discord…", {
+                        check(System.currentTimeMillis() < expiresAt) { "This support link expired." }
+                        request.accept {
+                            val payload = LibraryDiagnostic.collectHeadset(applicationContext)
+                            DiagnosticsShareClient.upload(DebugShareHelper.currentBackendUrl(), payload).code
+                        }
+                    }) {
+                        title("Log sent")
+                        note("SmokeBot posted the link in ${request.destination}.")
+                        action("Done", true) { finish() }
+                    }
+                }
+            }
+        }
+        action("Close") { finish() }
     }
 }

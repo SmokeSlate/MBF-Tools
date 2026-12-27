@@ -140,6 +140,22 @@ internal class QuestAgent private constructor(private val context: Context, priv
             app.optBoolean("obb_present")) { "A modded $target installation with game data is required." }
     }
 
+    // The agent resolves required dependents and marks transitive core dependencies.
+    fun setForRecovery(ids: List<String>, enabled: Boolean): List<ModState> {
+        require(ids.isNotEmpty() && ids.all(LiveMods.validId::matches))
+        check(shell("pidof $GAME || [ $? = 1 ]").isEmpty())
+        val statuses = JSONObject()
+        ids.forEach { statuses.put(it,enabled) }
+        request(JSONObject().put("type","SetModsEnabled").put("statuses",statuses),"ModSyncResult")
+        return recoveryState()
+    }
+
+    fun recoveryState(): List<ModState> {
+        val snapshot = status()
+        check(snapshot.gameReady())
+        return snapshot.mods().map(ModState::parse)
+    }
+
     fun disableOptionalMods() {
         val current = status()
         check(current.gameReady()) { "Repair your game and core mods before trying core only." }
