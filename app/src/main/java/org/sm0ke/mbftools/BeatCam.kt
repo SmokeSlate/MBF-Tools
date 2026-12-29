@@ -7,6 +7,14 @@ internal object BeatCam {
     const val permission = "horizonos.permission.CREATE_VIRTUAL_CAMERA"
     private const val HORIZON_NS = "http://schemas.horizonos/sdk"
 
+    // MBF reports mod IDs and enabled state, but no Android permission requirements.
+    fun enabled(mods: JSONObject) = mods.optJSONArray("installed_mods")?.objects()?.any {
+        it.optString("id").equals("beatcam", ignoreCase = true) && it.optBoolean("is_enabled")
+    } == true
+
+    fun needsPatch(game: JSONObject, mods: JSONObject = game): Boolean =
+        game.gameReady() && enabled(mods) && patch(game) != null
+
     // Preserve the installed game's other manifest customizations. Skip reinstalls when ready.
     fun patch(status: JSONObject, androidApi: Int = android.os.Build.VERSION.SDK_INT): String? {
         val xml = status.getJSONObject("app_info").getString("manifest_xml")

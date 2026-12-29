@@ -72,9 +72,13 @@ class QuestActivity : ComponentActivity() {
     private val cards by lazy { StudioCards(this) }
     private val catalog by lazy { CatalogPages(this, cards, { gamePage() }, ::chooseFiles) }
     private val page get()=intent.getStringExtra("page")
+    private val setupApproval get() = intent.getStringExtra("approvedStep")?.let { key ->
+        GameApproval(key,intent.getLongExtra("deadline",0),requireNotNull(intent.getStringExtra("approvedBuild")),false,setupTarget)
+    }
     private val setupTarget get() = intent.getStringExtra("setupTarget") ?: TARGET
     private val setupLocked get()=(page=="setup" && installing) || intent.getBooleanExtra("duringSetup",false)
     private lateinit var progress: ProgressBar
+    private var cameraPromptShown = false
     private var running = false
     private var installing = false
     private var installTimer: kotlinx.coroutines.Job? = null
@@ -260,7 +264,9 @@ class QuestActivity : ComponentActivity() {
         val tracker = installPanel()
         job("Checking your installation and available versions", {
             QuestAgent.use(applicationContext) {
-                setup(tracker, source, setupTarget)
+                val approval = setupApproval
+                if (approval==null) setup(tracker,source,setupTarget)
+                else approval.track(RecoveryLedger(noBackupFilesDir)) { setup(tracker,source,setupTarget,approval) }
             }
         }) {
             installTimer?.cancel()
@@ -269,6 +275,11 @@ class QuestActivity : ComponentActivity() {
             AppPrefs.setGameSetupPending(this, false)
             AppPrefs.setRequestedVersion(this,null)
             AppLog.info("Quest","Verified $setupTarget and its core mods.")
+            if (setupApproval!=null) {
+                setResult(RESULT_OK)
+                finish()
+                return@job
+            }
             val next = if (setupTarget == TARGET) game(this).putExtra("verified",true)
                 else advanced(this).putExtra("verifiedVersion",setupTarget)
             startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -363,7 +374,8 @@ class QuestActivity : ComponentActivity() {
         val history = findViewById<TextView>(R.id.installLog).text.toString()
         if (history.isNotEmpty()) action("View install logs") { showText("Install logs", history + message) }
         if (missing) action("Open Beat Saber in the store",true) { openGameStore() }
-        action("Check again and resume",true) { runSetup() }
+        if (setupApproval==null) action("Check again and resume",true) { runSetup() }
+        else action("Return to request",true) { finish() }
         action("Support and Debug") { startActivity(support(this).putExtra("duringSetup",true)) }
         action("Advanced") { startActivity(advanced(this)) }
     }
@@ -445,7 +457,10 @@ class QuestActivity : ComponentActivity() {
             chooseFilter(listOf("All mods","Enabled","Disabled","Recommended"))
             val retry = action("Refresh installed mods") { gamePage() }
             val reconnect = action("Check connection") { startActivity(Intent(this, GuideActivity::class.java)) }
-            job("Reading installed mods", { QuestAgent.use(applicationContext) { status() } }, passive = true) { state ->
+            job("Reading installed mods", { QuestAgent.use(applicationContext) {
+                val state = status()
+                state to needsCameraPatch(state)
+            } }, passive = true) { (state, needsPatch) ->
                 retry.isVisible = false
                 reconnect.isVisible = false
                 val app = state.optJSONObject("app_info")
@@ -466,6 +481,7 @@ class QuestActivity : ComponentActivity() {
                     action("Advanced · Open MBF") { manualMbf() }
                     return@job
                 }
+                offerCameraPatch(needsPatch)
                 val installed = state.mods()
                 catalog.installed = installed.map { it.getString("id") }.toSet()
                 val core = installed.filter { it.optBoolean("is_core") || it.getString("id") in QuestAgent.CORE_IDS }
@@ -504,6 +520,10 @@ class QuestActivity : ComponentActivity() {
             }
         } else libraryPage(tab)
     }
+
+    private data class InstallationStatus(
+        val game: GameInstallation?, val launchable: Boolean, val ready: Boolean, val needsPatch: Boolean
+    )
 
     private fun advancedPage() {
         title("")
@@ -573,12 +593,7 @@ class QuestActivity : ComponentActivity() {
         }
         val camera = if (version == TARGET && pending == null) {
             action("Patch virtual camera permissions", parent = install) {
-                confirm("Patch Beat Saber for BeatCam?",
-                    "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. Close the game first.\n\n" +
-                    "MBF Tools will back up shared saves and reinstall Beat Saber with virtual camera access if needed. " +
-                    "App-private data and downloaded music packs can be lost. This does not install BeatCam.") {
-                    patchVirtualCamera()
-                }
+                confirmCameraPatch(detectedBeatCam = false)
             }
         } else null
         val change = action(getString(R.string.change_modded_version),parent=install) { current?.let(::chooseVersion) }
@@ -595,12 +610,13 @@ class QuestActivity : ComponentActivity() {
         cards.tile(install,"Diagnostics","Check this Quest and review the local log") { startActivity(support(this)) }
         job("", { QuestAgent.use(applicationContext) {
             val state = status()
-            Triple(state.installation(), state.canResumeLaunch(), state.gameReady())
+            InstallationStatus(state.installation(), state.canResumeLaunch(), state.gameReady(),
+                pending == null && needsCameraPatch(state))
         } }, passive = true, failure = {
             loader.text = getString(R.string.status_unavailable)
             status.text = it
             action("Retry game check",parent=install) { advancedPage() }
-        }) { (game, launchable, ready) ->
+        }) { (game, launchable, ready, needsPatch) ->
             if (game == null) {
                 loader.text = getString(R.string.game_not_installed)
                 action("Open Meta Store",parent=install) { openGameStore() }
@@ -608,7 +624,10 @@ class QuestActivity : ComponentActivity() {
             }
             current = game
             loader.text = game.loader ?: getString(R.string.game_official)
-            camera?.let { availability(it, ready) }
+            camera?.let {
+                availability(it, ready)
+                offerCameraPatch(needsPatch)
+            }
             availability(change,true)
             availability(remove,game.modded)
             if (launchable && AppPrefs.isGameSetupPending(this)) {
@@ -625,17 +644,38 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
-    private fun patchVirtualCamera(source: SaveSource? = null) {
+    private fun offerCameraPatch(needed: Boolean) {
+        if (!needed || cameraPromptShown || setupLocked || AppPrefs.requestedVersion(this) != null) return
+        // The user may have opened Add Mods while the background status check was running.
+        if (page == "game") catalog.returnToLibrary()
+        cameraPromptShown = true
+        confirmCameraPatch(detectedBeatCam = true)
+    }
+
+    private fun confirmCameraPatch(detectedBeatCam: Boolean) {
+        val reason = if (detectedBeatCam) "BeatCam is enabled, but Beat Saber needs virtual camera access. " +
+            "You can patch later in Advanced > Installation."
+        else "Requires modded Beat Saber 1.40.8 and Horizon OS v81 or newer. This does not install BeatCam."
+        AlertDialog.Builder(this)
+            .setTitle("Patch Beat Saber for BeatCam?")
+            .setMessage("$reason\n\nClose Beat Saber first. MBF Tools will back up shared saves and reinstall " +
+                "the game if needed. App-private data and downloaded music packs can be lost.")
+            .setNegativeButton(if (detectedBeatCam) "Later" else "Cancel", null)
+            .setPositiveButton("Patch Beat Saber") { _, _ -> patchVirtualCamera(detectedBeatCam) }
+            .show()
+    }
+
+    private fun patchVirtualCamera(detectedBeatCam: Boolean, source: SaveSource? = null) {
         backGuard.isEnabled = true
         job("Checking and patching virtual camera permissions…", {
-            QuestAgent.use(applicationContext) { patchVirtualCamera(source) }
+            QuestAgent.use(applicationContext) { patchVirtualCamera(source, detectedBeatCam) }
         }, failure = {
             backGuard.isEnabled = false
             status.text = it
-        }, saveRetry = { patchVirtualCamera(it) }) { changed ->
+        }, saveRetry = { patchVirtualCamera(detectedBeatCam, it) }) { changed ->
             backGuard.isEnabled = false
             showText("Virtual camera permissions", if (changed)
-                "Beat Saber was patched. Install BeatCam separately." else
+                "Beat Saber was patched. Restart the game to use virtual camera support." else
                 "The virtual camera patch is already present. No changes were needed.")
         }
     }
@@ -693,27 +733,34 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
-    private fun confirmRemoval(game: GameInstallation, next: String?) {
+    private fun confirmRemoval(game: GameInstallation, next: String?, approval: GameApproval? = null,
+                               refresh: (() -> Unit)? = null) {
         val step = if (next == null) "Reinstall the official game from the Meta Store to play without mods. The store does not restore the local backup."
+            else if (approval!=null) "Reinstall from the Meta Store, start and close Beat Saber, then reopen this request. The Store version must support a switch to $next. You may need to reinstall mods."
             else "Reinstall from the Meta Store, start and close Beat Saber, then return to Advanced for $next. The store build must have a compatible downgrade path. You may need to reinstall mods."
         AlertDialog.Builder(this).setTitle(if (next == null) "Unmod Game?" else "Switch to $next?")
-            .setMessage("This uninstalls Beat Saber ${game.version}. Close the game first.\n\n" +
+            .setMessage("This uninstalls Beat Saber ${game.version}. Close the game first. Restore changes cannot undo an uninstall.\n\n" +
                 "MBF Tools backs up shared saves before removal. Android app-private data and downloaded music packs can be lost.\n\n$step")
             .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton("Back up and uninstall") { _, _ -> removeGame(game,next) }.show()
+            .setPositiveButton("Back up and uninstall") { _, _ -> removeGame(game,next,approval,refresh) }.show()
     }
 
-    private fun removeGame(game: GameInstallation, next: String?, source: SaveSource? = null) {
+    private fun removeGame(game: GameInstallation, next: String?, approval: GameApproval?, refresh: (() -> Unit)?,
+                           source: SaveSource? = null) {
         backGuard.isEnabled = true
         job("Checking the game and backing up shared saves…", {
-            QuestAgent.use(applicationContext) { removeModdedGame(game,next,source) }
+            QuestAgent.use(applicationContext) {
+                if (approval==null) removeModdedGame(game,next,source)
+                else approval.track(RecoveryLedger(noBackupFilesDir)) { removeModdedGame(game,next,source,approval) }
+            }
         }, failure = {
             backGuard.isEnabled = false
             status.text = it
-        }, saveRetry = { removeGame(game,next,it) }) { path ->
+        }, saveRetry = { removeGame(game,next,approval,refresh,it) }) { path ->
             backGuard.isEnabled = false
-            advancedPage()
-            val followUp = if (next == null) "Install Beat Saber from the Meta Store to finish unmodding."
+            if (refresh!=null) refresh() else advancedPage()
+            val followUp = if (refresh!=null) "Install the official game from the Meta Store. Start and close it, then check this request again."
+                else if (next == null) "Install Beat Saber from the Meta Store to finish unmodding."
                 else "Install the official game, start and close it, then return to Advanced and choose Continue to $next."
             AlertDialog.Builder(this).setTitle("Modded game removed")
                 .setMessage("$followUp\n\nShared save backup\n$path")
@@ -722,16 +769,20 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
+    private val manualBrowser = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        // Advanced refreshes in onResume. Manage Game also needs a fresh mod list after MBF.
+        if (page == "game") gamePage()
+    }
+
     private fun manualMbf() {
         job("Connecting to MBF", {
             val device = headset()
             val url = BridgeManager.startOrGetBrowserUrl(this,MbfConfig.APP_URL)
-            val version = BeatSaberVersionResolver.resolveVersionTag(this,GAME,device)
             Intent(this,BrowserActivity::class.java).putExtra(BrowserActivity.EXTRA_URL,url)
-                .putExtra(BrowserActivity.EXTRA_ENABLE_RECOMMENDED_MOD_PACK_PROMPT,true)
                 .putExtra(BrowserActivity.EXTRA_CONNECTED_DEVICE_NAME,device)
-                .putExtra(BrowserActivity.EXTRA_BEAT_SABER_VERSION_TAG,version)
-        }) { startActivity(it) }
+        }) { manualBrowser.launch(it) }
     }
 
     private fun editMod(op: String, id: String, fromPlan: Boolean = false) {
@@ -740,8 +791,17 @@ class QuestActivity : ComponentActivity() {
             job(label, {
                 QuestAgent.use(applicationContext) {
                     if (op == "mod-add") addMod(id) else change(id,op)
+                    cameraPatchNeeded
                 }
-            }) { if (fromPlan) status.text = "Change applied. Restart Beat Saber." else gamePage() }
+            }) { needsPatch ->
+                if (fromPlan) {
+                    status.text = "Change applied. Restart Beat Saber."
+                    offerCameraPatch(needsPatch)
+                } else {
+                    // Let the refreshed mod list finish before offering a patch.
+                    gamePage()
+                }
+            }
         }
     }
 
@@ -752,7 +812,12 @@ class QuestActivity : ComponentActivity() {
             status.text = previous
             finished(message, success)
         }
-        job(label, { QuestAgent.use(applicationContext, operation) }, failure = { done(it, false) }) { done(it, true) }
+        job(label, { QuestAgent.use(applicationContext) { operation() to cameraPatchNeeded } },
+            failure = { done(it, false) }) { (message, needsPatch) ->
+            done(message, true)
+            // Closing Add Mods refreshes the installed list, which verifies the patch is still needed.
+            if (needsPatch && !cameraPromptShown) catalog.returnToLibrary()
+        }
     }
 
     private fun chooseFiles() {
@@ -781,11 +846,14 @@ class QuestActivity : ComponentActivity() {
                             importLocal(bytes,extension,kind)
                             "$name · Imported"
                         }.getOrElse { "$name · ${it.message ?: "Import failed"}" }
+                    } to cameraPatchNeeded
+                }
+            }) { (results, needsPatch) ->
+                showText("Import results",results.joinToString("\n")).setOnDismissListener {
+                    if (!isFinishing && !isDestroyed) {
+                        gamePage(if (needsPatch) Library.Mods else currentLibrary)
                     }
                 }
-            }) { results ->
-                gamePage(currentLibrary)
-                showText("Import results",results.joinToString("\n"))
             }
         }
     }
@@ -998,6 +1066,20 @@ class QuestActivity : ComponentActivity() {
                 else -> startActivity(Intent(this,SupportActivity::class.java))
             } }.show()
         }
+        if (!setupLocked && !AppPrefs.isGameSetupPending(this)) {
+            action("Automatic troubleshooting",parent=report) {
+                confirm("Run automatic troubleshooting?",
+                    "Close Beat Saber. MBF Tools will check song files, repair trailing NUL bytes, move confirmed broken maps to backup and disable an optional mod in the first crash frame with its required dependents. A crash frame is a clue, not proof. You can restore changes here. No report is sent.") {
+                    job("Checking mods and songs. Keep MBF Tools open.", {
+                        QuestRecovery.run(applicationContext)
+                    }) { summary ->
+                        supportPage()
+                        showText("Automatic troubleshooting",summary)
+                    }
+                }
+            }
+            action("Restore changes",parent=report) { recoveryPage() }
+        }
         action("Check again",parent=report) { supportPage() }
         job("Checking this headset. Logs stay here until you share them.", {
             val payload = LibraryDiagnostic.collectHeadset(applicationContext)
@@ -1043,8 +1125,8 @@ class QuestActivity : ComponentActivity() {
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("MBF Tools",value))
     }
 
-    private fun showText(label: String, value: String) {
-        AlertDialog.Builder(this).setTitle(label).setMessage(value)
+    private fun showText(label: String, value: String): AlertDialog {
+        return AlertDialog.Builder(this).setTitle(label).setMessage(value)
             .setPositiveButton("Copy") { _, _ -> copy(value) }.setNegativeButton("Close",null).show()
     }
 
@@ -1058,22 +1140,165 @@ class QuestActivity : ComponentActivity() {
         }
     }
 
+    private fun recoveryPage() {
+        title("Restore changes")
+        job("Reading local recovery records", { RecoveryLedger(noBackupFilesDir).entries() }) { entries ->
+            if (entries.isEmpty()) note("No changes to restore.")
+            entries.forEach { entry ->
+                val label = entry.getString("label")
+                action("Undo · $label") {
+                    confirm("Undo this change?", "$label\n\nClose Beat Saber first. New downloads will be moved to backup. Conflicting files will stay in place.") {
+                        job("Restoring", { QuestRecovery.restore(applicationContext,entry.getString("id")) }) {
+                            recoveryPage()
+                            status.text = "Restored. Restart Beat Saber."
+                        }
+                    }
+                }
+            }
+            action("Back to support") { supportPage() }
+        }
+    }
+
+    private fun reviewRoute(token: String, plan: JSONObject, index: Int) =
+        ResultRoute.review(token,plan,index) { url ->
+            JSONObject(questDownload(url,2048,true,10000).toString(Charsets.UTF_8))
+        }.also { it.checkTime() }
+
+    private fun previewResult(route: ResultRoute, result: ReviewedResult) {
+        AlertDialog.Builder(this).setTitle("Send this result?")
+            .setMessage("Destination · ${route.destination}\n\n${result.text}")
+            .setNegativeButton("Keep local",null)
+            .setPositiveButton("Send result") { _,_ ->
+                job("Sending the reviewed result", {
+                    route.checkTime()
+                    runCatching { result.send() }.getOrElse {
+                        error("Delivery unconfirmed. Tap the same button to retry this result without repeating the action.")
+                    }
+                }) { status.text="Sent to ${route.destination}" }
+            }.show()
+    }
+
+    private var refreshAfterSetup: (() -> Unit)? = null
+    private val supportSetup = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {
+        val refresh = refreshAfterSetup
+        refreshAfterSetup = null
+        refresh?.invoke()
+    }
+
+    private fun gameStep(token: String, plan: JSONObject, index: Int, step: JSONObject) {
+        val request = runCatching { GameRequest.parse(step) }.getOrNull()
+        if (request==null || setupLocked) {
+            note("Invalid installation request or setup in progress.")
+            return
+        }
+        val key = digest("plan:$token:$index".toByteArray())
+        fun checkGame() {
+            title("Beat Saber installation")
+            job("Checking Beat Saber and the support destination", {
+                val route = reviewRoute(token,plan,index)
+                val snapshot = QuestAgent.use(applicationContext) { status() }
+                route to request.review(snapshot,AppPrefs.requestedVersion(this),AppPrefs.isGameSetupPending(this))
+            }, failure = { message ->
+                note(message)
+                action("Retry check") { checkGame() }
+                action("Back to suggested steps") { planPage(token) }
+            }) { (route,review) ->
+                note(review.text)
+                note("You can send one update. Check again after reinstalling to share the final status with ${route.destination}")
+                if (review.store) action("Open Meta Store",true) { openGameStore() }
+                val game = review.change
+                if (game!=null) {
+                    val approved = GameApproval(key,route.expiresAt,game.version,game.modded,review.target)
+                    val target = review.target
+                    if (game.modded) {
+                        action("Review uninstall and backup") {
+                            confirmRemoval(game,target,approved,::checkGame)
+                        }
+                    } else if (target!=null) {
+                        action("Review setup for $target") {
+                            confirm("Install modded Beat Saber $target?",
+                                "Close Beat Saber first. Setup backs up shared saves and reinstalls the game. App-private data and downloaded music packs can be lost.\n\n${review.text}") {
+                                refreshAfterSetup = ::checkGame
+                                supportSetup.launch(setup(this).putExtra("setupTarget",target)
+                                    .putExtra("approvedStep",key).putExtra("deadline",route.expiresAt)
+                                    .putExtra("approvedBuild",game.version))
+                            }
+                        }
+                    }
+                }
+                action("Check again") { checkGame() }
+                val result = ReviewedResult(review.text) { body -> DiscordLogRequest.submit(route.url,body) }
+                action("Review status to send") { previewResult(route,result) }
+                action("Back to suggested steps") { planPage(token) }
+            }
+        }
+        action("${index+1}. ${request.label} · Check installation") { checkGame() }
+    }
+
+    private fun libraryStep(token: String, plan: JSONObject, index: Int, step: JSONObject) {
+        val request = runCatching { LibraryRequest.parse(step) }.getOrNull()
+        if (request==null || setupLocked || AppPrefs.isGameSetupPending(this)) {
+            note("This file request is invalid or unavailable during setup.")
+            return
+        }
+        var reviewed: ReviewedResult? = null
+        action("${index+1}. ${request.label}") {
+            job("Checking the destination", {
+                reviewRoute(token,plan,index)
+            }) { route ->
+                val previous = reviewed
+                if (previous!=null) {
+                    previewResult(route,previous)
+                    return@job
+                }
+                val description = if (request.changes) "Close Beat Saber. You can undo this in Support and Debug."
+                    else "This reads local data only."
+                confirm(if (request.changes) "Apply change?" else "Read on headset?",
+                    "${request.label}\n${request.root}\n\n$description\n\nYou can review the result before sending it to ${route.destination}") {
+                    job("${request.label}…", {
+                        route.checkTime()
+                        QuestRecovery.perform(applicationContext,request,token,index)
+                    }) { result ->
+                        val response = ReviewedResult(result) { body -> DiscordLogRequest.submit(route.url,body) }
+                        reviewed = response
+                        previewResult(route,response)
+                    }
+                }
+            }
+        }
+    }
+
     private fun planPage(token: String) {
         title("Suggested steps")
-        note("Choose which steps to run. Send Log uploads diagnostics and adds a link to your draft. Anyone with the link can read the report for 30 days. Tap Send in chat to share your message.")
         job("Checking the support link", {
-            val origin = if (intent.getBooleanExtra("staff",false)) ChatLinks.STAFF else DebugShareHelper.currentBackendUrl()
+            val staff = intent.getBooleanExtra("staff",false)
+            val origin = if (staff) ChatLinks.STAFF else DebugShareHelper.currentBackendUrl()
             val bytes = questDownload(origin+"/plan/"+token,8192,true)
             val plan = JSONObject(bytes.toString(Charsets.UTF_8))
             require(plan.getJSONArray("steps").length() in 1..8)
-            plan
-        }) { plan ->
+            plan to DiscordLogRequest.review(token, staff, plan)
+        }) { (plan, discord) ->
+            if (discord != null) {
+                discordLogPage(discord, plan.getLong("expiresAt"))
+                return@job
+            }
+            note("Choose which steps to run. Game and file requests show a separate preview before sending. Send Log uploads diagnostics and adds a link to your draft. Anyone with the link can read the report for 30 days. Tap Send in chat to share your message.")
             val labels = mapOf("log" to "Send Log", "launch" to "Open Beat Saber",
                 "diagnostic" to "Send Log · mods, songs, recent plays and playlists",
                 "screenshot" to "Take a screenshot","video" to "Record a video",
                 "mod-add" to "Add","mod-enable" to "Enable","mod-disable" to "Disable","mod-remove" to "Remove")
             plan.getJSONArray("steps").objects().forEachIndexed { i, step ->
                 val op = step.optString("action")
+                if (intent.getBooleanExtra("staff",false) && op in GameRequest.actions) {
+                    gameStep(token,plan,i,step)
+                    return@forEachIndexed
+                }
+                if (intent.getBooleanExtra("staff",false) && op in LibraryRequest.labels) {
+                    libraryStep(token,plan,i,step)
+                    return@forEachIndexed
+                }
                 val label = labels[op] ?: return@forEachIndexed
                 if ((setupLocked || AppPrefs.isGameSetupPending(this)) && (op.startsWith("mod-") || op=="launch")) {
                     note("$label is unavailable during setup.")
@@ -1098,5 +1323,31 @@ class QuestActivity : ComponentActivity() {
             }
             action("Return to chat") { startActivity(SupportChatActivity.intent(this).putExtra("duringSetup",setupLocked)) }
         }
+    }
+
+    private fun discordLogPage(request: DiscordLogRequest, expiresAt: Long) {
+        title("Share diagnostics with Discord?")
+        note("Your log link will be posted in ${request.destination}.")
+        when (request.state) {
+            "sent" -> note("This request has already been completed.")
+            "pending" -> note("This request is being processed. Check Discord before requesting another link.")
+            else -> {
+                note("Accepting uploads device details, installed mods, songs, recent plays, playlists, troubleshooting history and logs. Everyone who can see that channel can open the link. Anyone with the link can read your report for 30 days.")
+                action("Accept and send to Discord", true) {
+                    job("Sending diagnostics to Discord…", {
+                        check(System.currentTimeMillis() < expiresAt) { "This support link expired." }
+                        request.accept {
+                            val payload = LibraryDiagnostic.collectHeadset(applicationContext)
+                            DiagnosticsShareClient.upload(DebugShareHelper.currentBackendUrl(), payload).code
+                        }
+                    }) {
+                        title("Log sent")
+                        note("Your link was posted in ${request.destination}.")
+                        action("Done", true) { finish() }
+                    }
+                }
+            }
+        }
+        action("Close") { finish() }
     }
 }

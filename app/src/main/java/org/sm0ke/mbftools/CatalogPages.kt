@@ -49,8 +49,12 @@ internal class CatalogPages(
     init {
         host.onBackPressedDispatcher.addCallback(back)
         host.findViewById<Button>(R.id.chatGame).setOnClickListener {
-            if (!installing) while (stack.childCount > 0) pop()
+            returnToLibrary()
         }
+    }
+
+    fun returnToLibrary() {
+        if (!installing) while (stack.childCount > 0) pop()
     }
 
     private fun push(layout: Int, previous: String): View {
