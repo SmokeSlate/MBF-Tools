@@ -1327,7 +1327,7 @@ class QuestActivity : ComponentActivity() {
 
     private fun discordLogPage(request: DiscordLogRequest, expiresAt: Long) {
         title("Share diagnostics with Discord?")
-        note("SmokeBot will post your log link in ${request.destination}.")
+        note("Your log link will be posted in ${request.destination}.")
         when (request.state) {
             "sent" -> note("This request has already been completed.")
             "pending" -> note("This request is being processed. Check Discord before requesting another link.")
@@ -1342,7 +1342,7 @@ class QuestActivity : ComponentActivity() {
                         }
                     }) {
                         title("Log sent")
-                        note("SmokeBot posted the link in ${request.destination}.")
+                        note("Your link was posted in ${request.destination}.")
                         action("Done", true) { finish() }
                     }
                 }

@@ -1,6 +1,6 @@
 # MBF Tools 4.0.4
 
-Open a new SmokeBot diagnostic request on your Quest and check the Discord destination. **Accept and send to Discord** uploads the diagnostic and lets SmokeBot post its link there. Everyone with access to the channel can see the link. Anyone with the link can read the report for 30 days.
+Open a Discord diagnostic request on your Quest and check the Discord destination. **Accept and send to Discord** uploads the diagnostic and posts its link there. Everyone with access to the channel can see the link. Anyone with the link can read the report for 30 days.
 
 Opening or closing the request shares nothing. Your chat draft and attachments stay in place. If delivery is uncertain, check Discord before asking for a new request.
 
