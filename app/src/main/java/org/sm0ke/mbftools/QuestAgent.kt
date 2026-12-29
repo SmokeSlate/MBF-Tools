@@ -360,26 +360,42 @@ internal class QuestAgent private constructor(private val context: Context, priv
         val path = "$storage/MBFTools/Backups/${UUID.randomUUID()}"
         val backup = SharedSaveBackup("$storage/Android/data/$GAME/files", "$storage/ModData/$GAME/Mods/datakeeper", path) { saved ->
             AppPrefs.rememberBackup(context, saved)
-            AppLog.info("Setup", "Shared save backup saved to $saved")
+            AppLog.info("Setup", "Shared saves backed up. See Last save backup in Advanced.")
         }
         if (snapshotOnly) backup.snapshot(::shell) else backup.stage(source, ::shell)
         return path
     }
 
-    fun removeModdedGame(expected: GameInstallation, next: String?, source: SaveSource?): String {
+    private fun verifyApproval(approval: GameApproval, current: GameInstallation, target: String?, claim: Boolean) {
+        context.requireDefaultGame()
+        val ledger = RecoveryLedger(context.noBackupFilesDir)
+        approval.checkState(current,target,AppPrefs.requestedVersion(context),AppPrefs.isGameSetupPending(context),ledger)
+        check(shell("pidof $GAME || [ $? = 1 ]").isEmpty()) { "Close Beat Saber first." }
+        if (claim) approval.claim(ledger)
+    }
+
+    fun removeModdedGame(expected: GameInstallation, next: String?, source: SaveSource?, approval: GameApproval? = null): String {
         val current = status().installation() ?: error("Beat Saber is no longer installed.")
+        if (approval!=null) verifyApproval(approval,current,next,false)
         val path = expected.removeAfterBackup(current, next, { context.command(device,it,120_000) }) {
-            backupSaves(source, snapshotOnly = next == null)
+            backupSaves(source, snapshotOnly = next == null).also {
+                if (approval!=null) verifyApproval(approval,current,next,true)
+            }
         }
         AppPrefs.setRequestedVersion(context,next)
         AppPrefs.setGameSetupPending(context,false)
         return path
     }
 
-    fun setup(progress: InstallProgress, saveSource: SaveSource? = null, target: String = TARGET) {
+    fun setup(progress: InstallProgress, saveSource: SaveSource? = null, target: String = TARGET,
+              approval: GameApproval? = null) {
         progress.stage(InstallPhase.CHECK, 2, "Checking the game and available versions")
         val before = status()
         val state = before.installation() ?: error("Install Beat Saber and start it once first.")
+        if (approval!=null) {
+            check(!approval.removing)
+            verifyApproval(approval,state,target,false)
+        }
         val app = before.getJSONObject("app_info")
         val core = before.optJSONObject("core_mods") ?: error("Cannot check available versions. Check your internet connection.")
         check(target in state.supported) { "Core mods are unavailable for $target. Choose another version in Advanced." }
@@ -399,8 +415,13 @@ internal class QuestAgent private constructor(private val context: Context, priv
             }
             patch.put("downgrade_to", if (route == SetupRoute.PATCH) JSONObject.NULL else target)
             progress.stage(InstallPhase.BACKUP, 4, "Backing up shared saves")
-            shell("am force-stop $GAME")
+            val apk = if (approval!=null) shell("pm path $GAME").also { check(it.startsWith("package:")) } else null
+            if (approval==null) shell("am force-stop $GAME")
             backupSaves(saveSource)
+            if (approval!=null) {
+                check(shell("pm path $GAME")==apk) { "The installation changed during backup." }
+                verifyApproval(approval,state,target,true)
+            }
             progress.stage(InstallPhase.PATCH, 6, "Preparing Beat Saber ${target.substringBefore('_')}")
             applyPatch(patch, progress)
         } else if (repair) {

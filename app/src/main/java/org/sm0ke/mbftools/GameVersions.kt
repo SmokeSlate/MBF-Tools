@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.w3c.dom.Element
 
-private val gameBuild = Regex("""\d{1,3}\.\d{1,3}\.\d{1,3}_\d{1,15}""")
+internal val gameBuild = Regex("""\d{1,3}\.\d{1,3}\.\d{1,3}_\d{1,15}""")
 
 internal data class GameInstallation(
     val version: String,

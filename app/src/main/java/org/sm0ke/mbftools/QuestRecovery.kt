@@ -142,13 +142,15 @@ internal data class ResultRoute(val destination: String, val url: String, val ex
         fun review(token: String, plan: JSONObject, index: Int, lookup: (String) -> JSONObject): ResultRoute {
             require(token.matches(Regex("[a-f0-9]{32}")) && index in 0..7)
             val steps = plan.getJSONArray("steps")
-            val step = LibraryRequest.parse(steps.getJSONObject(index))
+            val step = steps.getJSONObject(index)
+            val action = if (step.optString("action") in GameRequest.actions) GameRequest.parse(step).action
+                else LibraryRequest.parse(step).action
             val expiresAt = plan.getLong("expiresAt")
             if (plan.optBoolean("discord")) {
                 require(steps.length()==1 && !plan.has("case"))
                 val url = DiscordLogRequest.BASE+token
                 val binding = lookup(url)
-                check(binding.optString("state")=="open" && binding.optString("action")==step.action) {
+                check(binding.optString("state")=="open" && binding.optString("action")==action) {
                     "This Discord request is unavailable or was already answered."
                 }
                 val name = binding.getString("destination")

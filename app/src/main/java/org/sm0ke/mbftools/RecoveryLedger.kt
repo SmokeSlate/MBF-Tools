@@ -37,6 +37,10 @@ internal class RecoveryLedger(private val root: File) {
     fun forget(entry: JSONObject) { check(file(entry).delete()) }
 
     fun attempted(fingerprint: String): Boolean = File(directory,"$fingerprint.seen").exists()
+    fun claim(fingerprint: String) {
+        check(File(directory,"$fingerprint.seen").createNewFile()) { "This change was already attempted." }
+    }
+
     fun mark(fingerprint: String) { write(File(directory,"$fingerprint.seen"),"1") }
 
     private fun history(): List<JSONObject> = if (!history.exists()) emptyList() else JSONArray(history.readText()).objects()

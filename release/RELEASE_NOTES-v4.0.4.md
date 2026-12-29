@@ -19,3 +19,11 @@ Close Beat Saber and choose **Automatic troubleshooting** in Support and Debug. 
 If an optional mod matches the first crash frame, MBF Tools can disable it and its required dependents for a test. Try the same action in Beat Saber again. Use **Restore changes** to undo a change. Keep app data until you finish restoring. The private recovery records include original config bytes and mod states. Uninstalling MBF Tools clears those records.
 
 New logs include recent troubleshooting history, affected maps, mod versions, observed failures and restore outcomes when available. Review the local report before sharing it.
+
+## Beat Saber versions and unmodding
+
+Support can ask you to check available builds, switch modded versions or return to the official game. Opening a link makes no installation changes. Review the installed build and target on your Quest before confirming.
+
+Switching a modded install or unmodding requires removing Beat Saber. MBF Tools backs up shared saves first. Private app data and downloaded music packs can be lost. The Meta Store does not import the backup, and **Restore changes** cannot undo an uninstall.
+
+Install the official game from the Meta Store, start it once and close it. Reopen the request and choose **Check again**. A switch needs a compatible Store build and a separate confirmation to install mods. You can review and send one status update to the original destination.
