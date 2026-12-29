@@ -44,6 +44,16 @@ internal fun checkEffectSupport(id: String, version: String, installed: List<JSO
     }
 }
 
+internal fun RecommendedModPack.missingMods(installed: Map<String, JSONObject>): List<RecommendedMod> {
+    for (mod in mods) {
+        val existing = installed[mod.id] ?: continue
+        check(existing.optString("game_version") == versionTag) {
+            "Remove the incompatible ${mod.displayName} in Open MBF before retrying setup."
+        }
+    }
+    return mods.filterNot { it.id in installed }
+}
+
 internal fun JSONObject.mods() = getJSONArray("installed_mods").objects()
 
 internal class DownloadError(val status: Int) : IllegalStateException("Download failed (HTTP $status). Try again later.")
@@ -278,13 +288,39 @@ internal class QuestAgent private constructor(private val context: Context, priv
             ?: error("This mod is unavailable for Beat Saber 1.40.8. Refresh Add Mods and try again.")
         check(selected == null || selected == entry) { "This listing changed. Reopen Add Mods and try again." }
         checkEffectSupport(id, entry.version, current.mods())
+        importListing(entry, TARGET)
+        enable(id, true)
+    }
+
+    private fun importListing(entry: ModListing, target: String) {
         val bytes = questDownload(entry.url, 48_000_000)
-        entry.verify(bytes) { url ->
+        entry.verify(bytes, target) { url ->
             JSONObject(questDownload(url, 2_000_000, json = true).toString(Charsets.UTF_8))
         }
         val result = import(bytes, "install.qmod", "ImportedMod")
-        check(result.getString("imported_id") == id)
-        enable(id, true)
+        check(result.getString("imported_id") == entry.id)
+    }
+
+    private fun installEssentials(pack: RecommendedModPack, patched: JSONObject, progress: InstallProgress) {
+        val target = pack.versionTag
+        progress.stage(InstallPhase.MODS, 80, "Checking recommended mods for $target")
+        val installed = patched.mods().associateBy { it.getString("id") }
+        val missing = pack.missingMods(installed)
+        val downloads = LiveMods.recommendations(target, missing)
+        for ((index, mod) in pack.mods.withIndex()) {
+            progress.stage(InstallPhase.MODS, 81 + 15 * index / pack.mods.size, "Checking ${mod.displayName}")
+            downloads[mod.id]?.let { importListing(it, target) }
+            if (installed[mod.id]?.optBoolean("is_enabled") != true) enable(mod.id, true, progress::agent)
+        }
+        progress.stage(InstallPhase.VERIFY, 97, "Checking the installed mods")
+        val verified = status()
+        check(verified.gameReady(target)) { "Core mods or loader could not be verified." }
+        val enabled = verified.mods().filter {
+            it.optBoolean("is_enabled") && it.optString("game_version") == target
+        }.map { it.getString("id") }
+        val inactive = pack.mods.filterNot { it.id in enabled }
+        check(inactive.isEmpty()) { "Could not enable ${inactive.joinToString { it.displayName }}. Check Open MBF." }
+        progress.stage(InstallPhase.VERIFY, 100, "Game and recommended mods verified")
     }
 
     private fun patchTemplate(): JSONObject {
@@ -344,7 +380,8 @@ internal class QuestAgent private constructor(private val context: Context, priv
         return path
     }
 
-    fun setup(progress: InstallProgress, saveSource: SaveSource? = null, target: String = TARGET) {
+    fun setup(progress: InstallProgress, saveSource: SaveSource? = null, target: String = TARGET,
+              includeRecommended: Boolean = true) {
         progress.stage(InstallPhase.CHECK, 2, "Checking the game and available versions")
         val before = status()
         val state = before.installation() ?: error("Install Beat Saber and start it once first.")
@@ -381,7 +418,9 @@ internal class QuestAgent private constructor(private val context: Context, priv
         check(patched.gameReady(target)) { "Core mods or game data need repair. Retry setup." }
         AppPrefs.setGameSetupPending(context, false)
         if (target != TARGET) {
-            progress.stage(InstallPhase.VERIFY, 100, "Game and core mods verified")
+            val pack = RecommendedModPacks.forVersion(target)?.takeIf { it.versionTag == target }
+            if (includeRecommended && pack != null) installEssentials(pack, patched, progress)
+            else progress.stage(InstallPhase.VERIFY, 100, "Game and core mods verified")
             return
         }
         val installed = patched.mods()

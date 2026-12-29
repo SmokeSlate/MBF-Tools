@@ -167,6 +167,17 @@ class QuestCatalogTest {
         }
     }
 
+    @Test fun recommendationsReuseOnlyModsForTheSelectedBuild() {
+        val pack = requireNotNull(RecommendedModPacks.forVersion("1.47.0_38915"))
+        val existing = JSONObject().put("game_version", pack.versionTag).put("is_enabled", false)
+        val installed = mapOf(pack.mods.first().id to existing)
+        assertEquals(pack.mods.drop(1), pack.missingMods(installed))
+        existing.put("game_version", TARGET)
+        kotlin.test.assertFails { pack.missingMods(installed) }
+        existing.remove("game_version")
+        kotlin.test.assertFails { pack.missingMods(installed) }
+    }
+
     @Test fun checksArchiveAgainstReleaseBeforeImport() {
         val meta = mod("demo","1.0.0").put("packageVersion",TARGET)
         val output = java.io.ByteArrayOutputStream()
@@ -179,6 +190,7 @@ class QuestCatalogTest {
         val feed = JSONObject().put("demo",JSONObject().put("1.0.0",meta))
         val listing = LiveMods.parse(feed.toString().toByteArray()).getValue("demo")
         listing.verify(bytes) { error("Matching feed hash should skip release lookup") }
+        kotlin.test.assertFails { listing.verify(bytes, "1.47.0_38915") { error("Unexpected lookup") } }
         val asset = JSONObject().put("browser_download_url",listing.url.substringBefore('?')).put("digest","sha256:"+digest(bytes))
         val release = JSONObject().put("assets",JSONArray().put(asset))
         val stale = listing.copy(hash="0".repeat(40))

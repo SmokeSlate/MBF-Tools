@@ -72,6 +72,8 @@ class QuestActivity : ComponentActivity() {
     private val cards by lazy { StudioCards(this) }
     private val catalog by lazy { CatalogPages(this, cards, { gamePage() }, ::chooseFiles) }
     private val page get()=intent.getStringExtra("page")
+    private val includeRecommended get() = setupTarget == TARGET ||
+        (intent.getBooleanExtra("includeRecommended", true) && setupTarget in RecommendedModPacks.supportedVersionTags())
     private val setupTarget get() = intent.getStringExtra("setupTarget") ?: TARGET
     private val setupLocked get()=(page=="setup" && installing) || intent.getBooleanExtra("duringSetup",false)
     private lateinit var progress: ProgressBar
@@ -260,7 +262,7 @@ class QuestActivity : ComponentActivity() {
         val tracker = installPanel()
         job("Checking your installation and available versions", {
             QuestAgent.use(applicationContext) {
-                setup(tracker, source, setupTarget)
+                setup(tracker, source, setupTarget, includeRecommended)
             }
         }) {
             installTimer?.cancel()
@@ -270,7 +272,7 @@ class QuestActivity : ComponentActivity() {
             AppPrefs.setRequestedVersion(this,null)
             AppLog.info("Quest","Verified $setupTarget and its core mods.")
             val next = if (setupTarget == TARGET) game(this).putExtra("verified",true)
-                else advanced(this).putExtra("verifiedVersion",setupTarget)
+                else advanced(this).putExtra("verifiedVersion",setupTarget).putExtra("verifiedPack", includeRecommended)
             startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             finish()
         }
@@ -295,7 +297,7 @@ class QuestActivity : ComponentActivity() {
         phases.removeAllViews()
         fun phaseName(phase: InstallPhase) = if (phase == InstallPhase.PATCH)
             "Install ${setupTarget.substringBefore('_')} and core mods" else phase.label
-        val rows = InstallPhase.entries.filter { it != InstallPhase.MODS || setupTarget == TARGET }
+        val rows = InstallPhase.entries.filter { it != InstallPhase.MODS || includeRecommended }
             .associateWith { cards.label(phases, phaseName(it), 16, true) }
         var latest = InstallUpdate(InstallPhase.CHECK, "Preparing the setup agent", 0)
         var updatedAt = 0
@@ -609,6 +611,10 @@ class QuestActivity : ComponentActivity() {
             current = game
             loader.text = game.loader ?: getString(R.string.game_official)
             camera?.let { availability(it, ready) }
+            if (pending == null && game.loader == "Scotland2" && game.version != TARGET &&
+                game.version in game.supported && game.version in RecommendedModPacks.supportedVersionTags()) {
+                action("Recommended mods for ${game.version}", parent = install) { selectVersion(game, game.version) }
+            }
             availability(change,true)
             availability(remove,game.modded)
             if (launchable && AppPrefs.isGameSetupPending(this)) {
@@ -619,7 +625,9 @@ class QuestActivity : ComponentActivity() {
                 status.text = getString(R.string.game_version_pending,pending)
                 resume?.let { availability(it,true) }
             } else if (intent.getStringExtra("verifiedVersion") == game.version) {
-                status.text = getString(R.string.game_version_verified,game.version)
+                status.text = if (intent.getBooleanExtra("verifiedPack", false))
+                    "Verified ${game.version} and recommended mods. Use Open MBF to manage this version."
+                else getString(R.string.game_version_verified,game.version)
                 intent.removeExtra("verifiedVersion")
             }
         }
@@ -654,7 +662,11 @@ class QuestActivity : ComponentActivity() {
             return
         }
         val labels = versions.map { version ->
-            val suffix = if (version == TARGET) "Recommended" else "Core mods only"
+            val suffix = when (version) {
+                TARGET -> "Recommended"
+                in RecommendedModPacks.supportedVersionTags() -> "Recommended mods available"
+                else -> "Core mods only"
+            }
             "$version   ·   $suffix"
         }
         AlertDialog.Builder(this).setTitle(getString(R.string.change_modded_version))
@@ -672,24 +684,31 @@ class QuestActivity : ComponentActivity() {
     }
 
     private fun selectVersion(game: GameInstallation, target: String) {
-        if (game.version == target && game.loader == "Scotland2") {
-            confirm("Resume setup for $target?", "Check the installed game and repair missing core mods.") {
-                startActivity(setup(this).putExtra("setupTarget",target))
-            }
-            return
-        }
-        if (target !in game.choices()) {
+        val resume = game.version == target && game.loader == "Scotland2"
+        if (!resume && target !in game.choices()) {
             unavailableVersion(game)
             return
         }
-        if (game.modded) {
+        if (!resume && game.modded) {
             confirmRemoval(game,target)
             return
         }
-        val mods = if (target == TARGET) "Setup installs recommended mods." else
-            "Setup installs core mods only. Manage this version through Open MBF. Other versions may crash."
-        confirm("Mod Beat Saber $target?", "$mods\n\nSetup backs up shared saves and reinstalls Beat Saber. App-private data and downloaded music packs can be lost.") {
-            startActivity(setup(this).putExtra("setupTarget",target))
+        val title = if (resume) "Resume setup for $target?" else "Mod Beat Saber $target?"
+        val details = if (resume) "Setup checks the installed game and repairs missing core mods." else
+            "Setup backs up shared saves and reinstalls Beat Saber. App-private data and downloaded music packs can be lost."
+        fun start(recommended: Boolean) {
+            startActivity(setup(this).putExtra("setupTarget",target).putExtra("includeRecommended",recommended))
+        }
+        val pack = RecommendedModPacks.forVersion(target)
+        when {
+            target == TARGET -> confirm(title, "Setup installs recommended mods.\n\n$details") { start(true) }
+            pack == null -> confirm(title, "Setup installs core mods only.\n\n$details") { start(false) }
+            else -> AlertDialog.Builder(this).setTitle(title)
+                .setMessage("$details\n\nRecommended mods for $target\n" +
+                    pack.mods.joinToString(", ") { it.displayName } + "\n\nUse Open MBF to manage this version.")
+                .setPositiveButton("Install recommended") { _, _ -> start(true) }
+                .setNeutralButton("Core mods only") { _, _ -> start(false) }
+                .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
 

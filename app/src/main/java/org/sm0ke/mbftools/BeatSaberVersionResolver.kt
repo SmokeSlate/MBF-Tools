@@ -5,6 +5,12 @@ import android.content.pm.PackageInfo
 import android.os.Build
 
 object BeatSaberVersionResolver {
+    // Quest version names can already include the build suffix.
+    internal fun buildTag(name: String, code: Long): String {
+        val tag = name.trim().replace('+', '_').replace(' ', '_')
+        return if ('_' in tag) tag else "${tag}_$code"
+    }
+
     fun resolveVersionTag(
             context: Context,
             packageName: String,
@@ -169,8 +175,7 @@ object BeatSaberVersionResolver {
                     return null
                 }
                 return VersionInfo(
-                        versionTag = if (normalizedName == GuidedMbfAutomation.TARGET_VERSION_TAG)
-                                normalizedName else "${normalizedName}_${versionCode}",
+                        versionTag = buildTag(normalizedName, versionCode),
                         versionName = normalizedName,
                         versionCode = versionCode
                 )
