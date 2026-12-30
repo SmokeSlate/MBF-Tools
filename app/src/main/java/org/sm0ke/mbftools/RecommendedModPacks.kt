@@ -20,114 +20,170 @@ data class RecommendedModPack(
 }
 
 object RecommendedModPacks {
-    private val modernPack =
-            listOf(
-                    RecommendedMod(id = "BetterSongSearch", displayName = "BetterSongSearch"),
-                    RecommendedMod(id = "BeatLeader", displayName = "BeatLeader")
-            )
-
-    private val pack1408_7379 =
-            listOf(
-                    RecommendedMod(id = "FakeId", displayName = "Fake ID"),
-                    RecommendedMod(id = "datakeeper", displayName = "PlayerDataKeeper"),
-                    RecommendedMod(id = "playlistcore", displayName = "PlaylistCore"),
-                    RecommendedMod(id = "songcore", displayName = "SongCore"),
-                    RecommendedMod(id = "songdownloader", displayName = "SongDownloader"),
-                    RecommendedMod(id = "unicode", displayName = "Unicode"),
-                    RecommendedMod(id = "BeatLeader", displayName = "BeatLeader"),
-                    RecommendedMod(id = "BetterSongSearch", displayName = "BetterSongSearch"),
-                    RecommendedMod(id = "custommodels", displayName = "Custom Models"),
-                    RecommendedMod(id = "graphicstweaks", displayName = "GraphicsTweaks"),
-                    RecommendedMod(id = "HitScoreVisualizer", displayName = "HitScoreVisualizer"),
-                    RecommendedMod(id = "IntroSkip", displayName = "Intro Skip"),
-                    RecommendedMod("LiteralFix", "Literal Fix (experimental)",
-                            if (BuildConfig.HAS_LITERAL_FIX) "LiteralFix-0.1.1.qmod" else null),
-                    RecommendedMod("replay", "Replay"),
-                    RecommendedMod("BetterHaptics", "BetterHaptics"),
-                    RecommendedMod("chatplex-sdk-bs", "ChatPlex SDK"),
-                    RecommendedMod("qbeatsaberplus-multiplayer", "QBeatSaberPlus Multiplayer"),
-                    RecommendedMod("chroma", "Chroma"),
-                    RecommendedMod("NoodleExtensions", "Noodle Extensions"),
-                    RecommendedMod(id = "MappingExtensions", displayName = "Mapping Extensions"),
-                    RecommendedMod(id = "NoPromo", displayName = "NoPromo"),
-                    RecommendedMod(id = "playlistdownloader", displayName = "PlaylistDownloader"),
-                    RecommendedMod(id = "playlistmanager", displayName = "PlaylistManager"),
-                    RecommendedMod(id = "RecentlyPlayed", displayName = "RecentlyPlayed"),
-            )
-
-    private const val pack1408_7379QmodFileName = "mods.qmod"
-
-    // Dependency manifest only. MBF downloads the original mods at install time.
     private const val pack1408_7379QmodBase64 =
-            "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"
+        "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"
 
-    private val packsByVersion =
-            mapOf(
-                    "1.45.3_30054" to
-                            RecommendedModPack(
-                                    title = "Recommended Essentials",
-                                    versionTag = "1.45.3_30054",
-                                    mods = modernPack +
-                                            RecommendedMod(id = "bsl", displayName = "Better Song List")
-                            ),
-                    "1.40.8_7379" to
-                            RecommendedModPack(
-                                    title = "Recommended Mods for 1.40.8_7379",
-                                    versionTag = "1.40.8_7379",
-                                    mods = pack1408_7379,
-                                    bundledQmodFileName = pack1408_7379QmodFileName,
-                                    bundledQmodBase64 = pack1408_7379QmodBase64
-                            ),
-                    "1.40.7_7060" to
-                            RecommendedModPack(
-                                    title = "Recommended Essentials",
-                                    versionTag = "1.40.7_7060",
-                                    mods = modernPack
-                            ),
-                    "1.40.6_6407" to
-                            RecommendedModPack(
-                                    title = "Recommended Essentials",
-                                    versionTag = "1.40.6_6407",
-                                    mods = modernPack +
-                                            RecommendedMod(id = "transitions", displayName = "Transitions")
-                            ),
-                    "1.40.4_5283" to
-                            RecommendedModPack(
-                                    title = "Recommended Essentials",
-                                    versionTag = "1.40.4_5283",
-                                    mods = modernPack
-                            )
+    private val packsByVersion = listOf(
+        RecommendedModPack(
+            "Recommended Essentials", "1.47.0_38915", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("bsl", "Better Song List"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("BSFixes", "BS Fixes"),
             )
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.45.3_30054", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("BeatLeader", "BeatLeader"),
+                RecommendedMod("bsl", "Better Song List"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("BSFixes", "BS Fixes"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("BetterHaptics", "BetterHaptics"),
+                RecommendedMod("quickrestart", "Quick Restart"),
+            )
+        ),
+        RecommendedModPack(
+            "Recommended Mods for 1.40.8_7379", "1.40.8_7379", listOf(
+                RecommendedMod("FakeId", "Fake ID"),
+                RecommendedMod("datakeeper", "PlayerDataKeeper"),
+                RecommendedMod("playlistcore", "PlaylistCore"),
+                RecommendedMod("songcore", "SongCore"),
+                RecommendedMod("songdownloader", "SongDownloader"),
+                RecommendedMod("unicode", "Unicode"),
+                RecommendedMod("BeatLeader", "BeatLeader"),
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("custommodels", "Custom Models"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("HitScoreVisualizer", "HitScoreVisualizer"),
+                RecommendedMod("IntroSkip", "Intro Skip"),
+                RecommendedMod("LiteralFix", "Literal Fix (experimental)", if (BuildConfig.HAS_LITERAL_FIX) "LiteralFix-0.1.1.qmod" else null),
+                RecommendedMod("replay", "Replay"),
+                RecommendedMod("BetterHaptics", "BetterHaptics"),
+                RecommendedMod("chatplex-sdk-bs", "ChatPlex SDK"),
+                RecommendedMod("qbeatsaberplus-multiplayer", "QBeatSaberPlus Multiplayer"),
+                RecommendedMod("chroma", "Chroma"),
+                RecommendedMod("NoodleExtensions", "Noodle Extensions"),
+                RecommendedMod("MappingExtensions", "Mapping Extensions"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("playlistdownloader", "PlaylistDownloader"),
+                RecommendedMod("playlistmanager", "PlaylistManager"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("PracticeTweaqs", "PracticeTweaqs"),
+                RecommendedMod("quickrestart", "Quick Restart"),
+                RecommendedMod("scorepercentage", "Score Percentage"),
+                RecommendedMod("transitions", "Transitions"),
+            ), "mods.qmod", pack1408_7379QmodBase64
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.40.7_7060", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("BeatLeader", "BeatLeader"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("IntroSkip", "Intro Skip"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("scorepercentage", "Score Percentage"),
+                RecommendedMod("BeatTogether", "BeatTogether"),
+            )
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.40.6_6407", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("BeatLeader", "BeatLeader"),
+                RecommendedMod("transitions", "Transitions"),
+                RecommendedMod("playlistdownloader", "PlaylistDownloader"),
+                RecommendedMod("playlistmanager", "PlaylistManager"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("HitScoreVisualizer", "HitScoreVisualizer"),
+                RecommendedMod("custommodels", "Custom Models"),
+            )
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.40.4_5283", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("BeatLeader", "BeatLeader"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("BeatTogether", "BeatTogether"),
+            )
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.37.0_9064817954", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("playlistdownloader", "PlaylistDownloader"),
+                RecommendedMod("playlistmanager", "PlaylistManager"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("IntroSkip", "Intro Skip"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("mod-list", "ModList"),
+                RecommendedMod("BetterHaptics", "BetterHaptics"),
+                RecommendedMod("HitScoreVisualizer", "HitScoreVisualizer"),
+                RecommendedMod("PracticeTweaqs", "PracticeTweaqs"),
+                RecommendedMod("scorepercentage", "Score Percentage"),
+            )
+        ),
+        RecommendedModPack(
+            "Recommended Essentials", "1.35.0_8016709773", listOf(
+                RecommendedMod("BetterSongSearch", "BetterSongSearch"),
+                RecommendedMod("MappingExtensions", "Mapping Extensions"),
+                RecommendedMod("RecentlyPlayed", "RecentlyPlayed"),
+                RecommendedMod("playlistdownloader", "PlaylistDownloader"),
+                RecommendedMod("graphicstweaks", "GraphicsTweaks"),
+                RecommendedMod("NoPromo", "NoPromo"),
+                RecommendedMod("FasterScroll", "Faster Scroll"),
+                RecommendedMod("ClockMod", "Clock Mod"),
+                RecommendedMod("RandomSongPicker", "RandomSongPicker"),
+                RecommendedMod("haptic-revert", "Haptic Revert"),
+                RecommendedMod("qosmetics-notes", "Qosmetics Cyoobs"),
+                RecommendedMod("qosmetics-sabers", "Qosmetics Whackers"),
+                RecommendedMod("transitions", "Transitions"),
+                RecommendedMod("qosmetics-walls", "Qosmetics Boxes"),
+                RecommendedMod("DlcSorter", "DlcSorter"),
+            )
+        ),
+    ).associateBy { it.versionTag }
 
     fun forVersion(versionTag: String?): RecommendedModPack? {
-        if (versionTag.isNullOrBlank()) {
-            return null
-        }
-        val trimmed = versionTag.trim()
-        packsByVersion[trimmed]?.let { return it }
-
-        val normalized = normalizeVersionTag(trimmed)
-        packsByVersion[normalized]?.let { return it }
-
-        val versionName = versionNameOf(normalized)
-        // Never offer the native patch for an unverified build of 1.40.8.
-        if (versionName == "1.40.8") return null
-        val byVersionName =
-                packsByVersion.entries.filter { versionNameOf(it.key) == versionName }.map { it.value }
-        if (byVersionName.size == 1) {
-            return byVersionName.first()
-        }
-
-        return null
+        val tag = versionTag?.trim()?.replace('+', '_')?.replace(' ', '_') ?: return null
+        packsByVersion[tag]?.let { return it }
+        // Only fall back for a bare version name. Never substitute a different build.
+        if ('_' in tag || tag == "1.40.8") return null
+        return packsByVersion.values.singleOrNull { it.versionTag.substringBefore('_') == tag }
     }
 
     fun supportedVersionTags(): Set<String> = packsByVersion.keys
-
-    private fun normalizeVersionTag(versionTag: String): String {
-        return versionTag.trim().replace('+', '_').replace(' ', '_')
-    }
-
-    private fun versionNameOf(versionTag: String): String {
-        return normalizeVersionTag(versionTag).substringBefore('_')
-    }
 }

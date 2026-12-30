@@ -73,11 +73,14 @@ internal fun localModId(manifest: JSONObject, installed: List<JSONObject> = empt
         require(id.isNotBlank() && id !in QuestAgent.CORE_IDS && id != PACK_ID &&
             installed.none { it.optString("id") == id && it.optBoolean("is_core") }) { "Use setup to manage core mods." }
     }
-    val target = importTarget(id, gameVersion)
+    checkModTarget(manifest, importTarget(id, gameVersion))
+    return id
+}
+
+internal fun checkModTarget(manifest: JSONObject, target: String) {
     require(manifest.optString("packageId").ifBlank { GAME } == GAME &&
         manifest.optString("packageVersion").ifBlank { target } == target &&
         manifest.optString("modloader").ifBlank { "Scotland2" } == "Scotland2") {
         "This mod does not target Beat Saber $target with Scotland2."
     }
-    return id
 }

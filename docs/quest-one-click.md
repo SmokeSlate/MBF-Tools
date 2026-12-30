@@ -10,7 +10,7 @@ If downgrade files are missing, the app links to the Meta store. In the headset 
 
 Before replacing the game, setup stops Beat Saber and backs up five shared files when present. These are `PlayerData.dat`, `PlayerData.dat.bak`, `AvatarData.dat`, `ControllerProfiles.dat` and `ControllerProfiles.dat.bak`. It verifies each copy under `/sdcard/MBFTools/Backups` and stores PlayerDataKeeper copies in a separate subfolder. If the two sources differ, choose which saves to use. Both backups remain available. Setup stages the selected files in PlayerDataKeeper so the game can restore them with the right ownership. Keep an independent backup of your data. This process excludes Android app-private data, custom mods and music packs.
 
-Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launching the game during replacement or repair. Once the correct build, OBB, Scotland2 and core mods are verified, you can launch even if an optional download fails. Setup opens Manage Game automatically after it verifies all recommendations. Launch testing is separate.
+Setup checks the agent SHA-256 and verifies each ADB transfer. It blocks launching the game during replacement or repair. Once the correct build, OBB, Scotland2 and core mods are verified, you can launch even if an optional download fails. Setup opens Manage Game for 1.40.8 and returns to Advanced for other builds. Launch testing is separate.
 
 ### Unmod or switch versions
 
@@ -19,11 +19,11 @@ Close Beat Saber and go to **Advanced → Installation**. Both actions ask for c
 - **Unmod Game** removes the modded game. Reinstall the official game from the Meta Store. The official game does not automatically import MBF Tools backups.
 - **Change Modded Version** lists builds with core mods. Choose one, reinstall the official game from the Meta Store, start it once and close it. Return to **Advanced** and choose **Continue**. MBF Tools checks for a compatible path from the installed build before patching. If you already have the official game, you can choose a reachable version directly.
 
-Only 1.40.8 gets the recommended pack. Other versions install core mods only. Use **Open MBF** to manage their mods.
+Setup installs the recommended pack on 1.40.8. For other builds with a pack, choose **Install recommended** or **Core mods only**. To add a pack later, open **Advanced** and select **Recommended mods** for the installed build. Use **Open MBF** to manage those mods.
 
 ### Recommended mods for 1.40.8
 
-The 1.0.7 pack includes BetterHaptics, QBeatSaberPlus Multiplayer, ChatPlex SDK, Fake ID, PlayerDataKeeper, PlaylistCore, SongCore, SongDownloader, Unicode, BeatLeader, BetterSongSearch, Custom Models, GraphicsTweaks, HitScoreVisualizer, Intro Skip, Mapping Extensions, NoPromo, PlaylistDownloader, PlaylistManager and RecentlyPlayed. The installed count also includes required libraries.
+Pack 1.0.9 includes 33 mods. See the [full list for each build](../app/src/main/java/org/sm0ke/mbftools/RecommendedModPacks.kt). The installed count also includes required libraries.
 
 Setup downloads [Literal Fix 0.1.1](https://github.com/SmokeSlate/BSlitFix/releases/tag/v0.1.1) with Chroma 2.10.3, Noodle Extensions 1.6.3 and Replay 0.5.2. This release also addresses startup crashes in Custom Models 1.2.1 and PlaylistCore 1.5.5. Keep Literal Fix enabled. If you have 0.1.0, run **Mod Beat Saber** in Advanced to update the pack. Add Mods checks for an active 0.1.1 before installing Replay.
 

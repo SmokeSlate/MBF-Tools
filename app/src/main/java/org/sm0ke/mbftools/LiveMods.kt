@@ -15,7 +15,7 @@ internal data class ModListing(
     val recommended = targetPack.mods.any { it.id == id }
     fun matches(query: String) = listOf(name, author, id, description).any { it.contains(query.trim(), true) }
 
-    fun verify(bytes: ByteArray, release: (String) -> JSONObject) {
+    fun verify(bytes: ByteArray, target: String = TARGET, release: (String) -> JSONObject) {
         // A re-uploaded asset can have a stale BSQMods hash. Only accept the exact release asset's SHA-256.
         if (!digest(bytes, "SHA-1").equals(hash, true)) {
             val path = URI(url).rawPath
@@ -30,8 +30,9 @@ internal data class ModListing(
             }
         }
         val meta = localManifest(bytes, Library.Mods)
-        check(localModId(meta) == id && meta.optString("version") == version &&
-            meta.optString("packageVersion") == TARGET && meta.optString("modloader") == "Scotland2" &&
+        checkModTarget(meta, target)
+        check(id !in QuestAgent.CORE_IDS && id != PACK_ID && meta.getString("id") == id && meta.optString("version") == version &&
+            meta.optString("packageVersion") == target && meta.optString("modloader") == "Scotland2" &&
             !LiveMods.blockedDependency(meta)) { "This QMOD does not match the selected release or its requirements." }
     }
 }
@@ -39,7 +40,22 @@ internal data class ModListing(
 internal data class ModCatalog(val items: Map<String, ModListing>, val cached: Boolean = false)
 
 internal object LiveMods {
-    private const val URL = "https://mods.bsquest.xyz/$TARGET.json"
+    private fun download(target: String): ByteArray {
+        require(target in RecommendedModPacks.supportedVersionTags())
+        return questDownload("https://mods.bsquest.xyz/$target.json", 4_000_000, json = true, timeout = 10_000)
+    }
+
+    fun recommendations(target: String, missing: List<RecommendedMod>): Map<String, ModListing> {
+        if (missing.isEmpty()) return emptyMap()
+        val catalog = parse(download(target))
+        return missing.associate { mod ->
+            val listing = catalog[mod.id] ?: error(
+                "${mod.displayName} is unavailable for $target. Retry or choose core mods only."
+            )
+            mod.id to listing
+        }
+    }
+
     val effectVersions = mapOf("chroma" to "2.10.3", "NoodleExtensions" to "1.6.3", "replay" to "0.5.2")
     private val excluded = setOf(PACK_ID.lowercase())
     // Dependencies are resolved by the agent, outside the direct listing's version check.
@@ -62,7 +78,7 @@ internal object LiveMods {
         if (!refresh) current?.let { return it }
         val file = File(context.cacheDir, "bsqmods-$TARGET.json")
         return refreshCatalog(file, current) {
-            questDownload(URL, 4_000_000, json = true, timeout = 10_000)
+            download(TARGET)
         }.also { current = it }
     }
 

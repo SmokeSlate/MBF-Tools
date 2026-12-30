@@ -25,15 +25,47 @@ class QuestQaRegressionTest {
     }
 
     @Test
-    fun recommendedPacksListModsAvailableForTheInstalledVersion() {
-        assertEquals(
-            listOf("BetterSongSearch", "BeatLeader", "bsl"),
-            RecommendedModPacks.forVersion("1.45.3_30054")?.mods?.map { it.id },
-        )
-        assertEquals(
-            listOf("BetterSongSearch", "BeatLeader"),
-            RecommendedModPacks.forVersion("1.40.7_7060")?.mods?.map { it.id },
-        )
+    fun browserResolvesBothFullBuildNamesAndSeparateVersionCodes() {
+        for (build in RecommendedModPacks.supportedVersionTags()) {
+            val name = build.substringBefore('_')
+            val code = build.substringAfter('_').toLong()
+            assertEquals(build, BeatSaberVersionResolver.buildTag(name, code))
+            assertEquals(build, BeatSaberVersionResolver.buildTag(build, 123L))
+            val unknown = BeatSaberVersionResolver.buildTag("${name}_9999", code)
+            assertNull(RecommendedModPacks.forVersion(unknown))
+        }
+    }
+
+    @Test
+    fun selectedRecommendationsStayOnTheirBuilds() {
+        fun ids(build: String) = requireNotNull(RecommendedModPacks.forVersion(build)).mods.map { it.id }
+        assertEquals(listOf("BetterSongSearch", "bsl", "graphicstweaks", "BSFixes"), ids("1.47.0_38915"))
+        assertTrue("transitions" in ids(TARGET))
+        assertTrue(ids("1.35.0_8016709773").containsAll(listOf("haptic-revert", "qosmetics-notes",
+            "qosmetics-sabers", "qosmetics-walls")))
+        assertEquals(setOf("1.40.4_5283", "1.40.7_7060"),
+            RecommendedModPacks.supportedVersionTags().filter { "BeatTogether" in ids(it) }.toSet())
+    }
+
+    @Test
+    fun recommendedPacksCoverSupportedBuildsWithoutCrossingBuilds() {
+        val builds = setOf("1.35.0_8016709773", "1.37.0_9064817954", "1.40.4_5283",
+            "1.40.6_6407", "1.40.7_7060", TARGET, "1.45.3_30054", "1.47.0_38915")
+        assertEquals(builds, RecommendedModPacks.supportedVersionTags())
+        for (build in builds) {
+            val pack = requireNotNull(RecommendedModPacks.forVersion(build.replace('_', '+')))
+            assertEquals(build, pack.versionTag)
+            val ids = pack.mods.map { it.id }
+            assertEquals(ids.size, ids.distinct().size)
+            assertTrue(ids.isNotEmpty())
+            assertNull(RecommendedModPacks.forVersion(build.substringBefore('_') + "_9999"))
+            if (build != TARGET) {
+                assertNull(pack.bundledQmodBase64)
+                assertTrue(pack.mods.none { it.asset != null || it.id == "LiteralFix" ||
+                    it.id in LiveMods.effectVersions || it.id in QuestAgent.CORE_IDS })
+            }
+        }
+        assertEquals("1.47.0_38915", RecommendedModPacks.forVersion("1.47.0")?.versionTag)
     }
 
     @Test
