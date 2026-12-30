@@ -19,6 +19,13 @@ internal fun JSONObject.gameReady(target: String = TARGET): Boolean {
         optJSONObject("core_mods")?.optString("core_mod_install_status") == "Ready"
 }
 
+internal fun JSONObject.recommendationsReady(): Boolean {
+    val enabled = mods().filter { it.optBoolean("is_enabled") }.associateBy { it.getString("id") }
+    return enabled[PACK_ID]?.optString("version") == PACK_VERSION &&
+        enabled["LiteralFix"]?.optString("version") == "0.1.1" &&
+        missingRecommendations(enabled.keys).isEmpty()
+}
+
 // Old releases set pending before discovering missing diffs. An intact stock
 // game, including one restored after a failed install, is also safe to launch.
 internal fun JSONObject.canResumeLaunch(): Boolean {
@@ -373,7 +380,13 @@ internal class QuestAgent private constructor(private val context: Context, priv
     fun removeModdedGame(expected: GameInstallation, next: String?, source: SaveSource?): String {
         val current = status().installation() ?: error("Beat Saber is no longer installed.")
         val path = expected.removeAfterBackup(current, next, { context.command(device,it,120_000) }) {
-            backupSaves(source, snapshotOnly = next == null)
+            val snapshot = backupSaves(source, snapshotOnly = next == null)
+            if (current.version == TARGET) {
+                // A cache miss only means a future downgrade will download the patches.
+                runCatching { request(JSONObject().put("type", "CacheGameData"), "GameDataCached") }
+                    .onFailure { AppLog.warn("Setup", "Could not cache game data for a later install.") }
+            }
+            snapshot
         }
         AppPrefs.setRequestedVersion(context,next)
         AppPrefs.setGameSetupPending(context,false)
@@ -403,6 +416,16 @@ internal class QuestAgent private constructor(private val context: Context, priv
                 patch.put("manifest_mod",versionManifest(xml,target))
             }
             patch.put("downgrade_to", if (route == SetupRoute.PATCH) JSONObject.NULL else target)
+            if (target == TARGET) {
+                val files = JSONArray()
+                for (mod in targetPack.mods) {
+                    val asset = mod.asset ?: continue
+                    val path = push(context.assets.open(asset).use { it.readBytes() }, asset)
+                    files.put(JSONArray().put(mod.id).put(path))
+                }
+                files.put(JSONArray().put(PACK_ID).put(push(packBytes(), "mods.qmod")))
+                patch.put("setup_mods", files)
+            }
             progress.stage(InstallPhase.BACKUP, 4, "Backing up shared saves")
             shell("am force-stop $GAME")
             backupSaves(saveSource)
@@ -414,7 +437,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
             request(JSONObject().put("type","QuickFix").put("wipe_existing_mods", false), "Mods", progress::agent)
         }
         progress.stage(InstallPhase.PATCH, 77, "Verifying Beat Saber ${target.substringBefore('_')}")
-        val patched = status()
+        val patched = if (route == SetupRoute.MODS && !repair) before else status()
         check(patched.gameReady(target)) { "Core mods or game data need repair. Retry setup." }
         AppPrefs.setGameSetupPending(context, false)
         if (target != TARGET) {
@@ -426,6 +449,10 @@ internal class QuestAgent private constructor(private val context: Context, priv
         val installed = patched.mods()
         progress.stage(InstallPhase.MODS, 80, "Checking recommended mods")
         val previousPack = installed.singleOrNull { it.getString("id") == PACK_ID }
+        if (patched.recommendationsReady()) {
+            progress.stage(InstallPhase.VERIFY, 100, "Game and recommended mods verified")
+            return
+        }
         if (previousPack?.getString("version") != PACK_VERSION) {
             progress.stage(InstallPhase.MODS, 81, "Adding recommended mods")
             val result = import(packBytes(),"mods.qmod","ImportedMod")
@@ -462,7 +489,7 @@ internal class QuestAgent private constructor(private val context: Context, priv
     }
 
     companion object {
-        const val AGENT_SHA256 = "ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798"
+        const val AGENT_SHA256 = "2f435be928685fcac0ac4b4e3e2026c52c2acd704f355f39c0cf94b39206b127"
         val CORE_IDS = setOf("bsml","custom-types","FakeId","lapiz","metacore","paper2_scotland2",
             "datakeeper","playlistcore","songcore","songdownloader","unicode",HOOK_ID,"tinyxml2",
             "web-utils","beatsaverplusplus","song-details")

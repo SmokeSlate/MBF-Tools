@@ -30,6 +30,26 @@ class SetupRecoveryTest {
         assertFalse(state.canResumeLaunch())
     }
 
+    @Test fun fastSetupRequiresEveryRecommendationAndCurrentPackAndFix() {
+        val mods = (targetPack.mods.map { it.id } + PACK_ID).associateWith {
+            JSONObject().put("id", it).put("is_enabled", true)
+        }
+        val pack = mods.getValue(PACK_ID).put("version", PACK_VERSION)
+        val fix = mods.getValue("LiteralFix").put("version", "0.1.1")
+        val state = JSONObject().put("installed_mods", org.json.JSONArray(mods.values))
+        assertTrue(state.recommendationsReady())
+        pack.put("version", "1.0.0")
+        assertFalse(state.recommendationsReady())
+        pack.put("version", PACK_VERSION)
+        fix.put("version", "0.1.0")
+        assertFalse(state.recommendationsReady())
+        fix.put("version", "0.1.1")
+        mods.getValue("replay").put("is_enabled", false)
+        assertFalse(state.recommendationsReady())
+        state.put("installed_mods", org.json.JSONArray((mods - "replay").values))
+        assertFalse(state.recommendationsReady())
+    }
+
     private fun shell(script: String): String {
         val process = ProcessBuilder("sh","-s").directory(temp.root).redirectErrorStream(true).start()
         process.outputStream.bufferedWriter().use { it.write(script + "\n") }

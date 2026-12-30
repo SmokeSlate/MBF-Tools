@@ -32,21 +32,22 @@ internal data class InstallUpdate(
 /** Convert individual agent file transfers and patch sets to monotonic setup milestones. */
 internal class InstallProgress(private val emit: (InstallUpdate) -> Unit) {
     private var current = InstallUpdate(InstallPhase.CHECK, "Preparing the setup agent", 0)
+    private var downgrading = false
     private var diffIndex = 0
     private var diffCount = 1
-    private var patches = 0
     private var transferEnd = 0
     private var transferStart = 0
     private var repairOnly = false
 
     fun route(route: SetupRoute, repair: Boolean) {
-        // Approximate starting budgets. The full two-hop Quest run took about seven minutes.
+        // Initial estimates for the streaming agent. Download progress adjusts the pace.
         val seconds = when (route) {
-            SetupRoute.DOWNGRADE -> 440
+            SetupRoute.DOWNGRADE -> 250
             SetupRoute.PATCH -> 120
             SetupRoute.MODS -> if (repair) 75 else 45
             else -> return
         }
+        downgrading = route == SetupRoute.DOWNGRADE
         repairOnly = route == SetupRoute.MODS && repair
         current = current.copy(expectedSeconds = seconds, modsOnly = route == SetupRoute.MODS)
     }
@@ -71,6 +72,8 @@ internal class InstallProgress(private val emit: (InstallUpdate) -> Unit) {
             emit(current)
             return
         }
+        // Signing now runs alongside OBB processing. Keep reporting the active download.
+        if (downgrading && (message == "Patching APK" || message == "Signing")) return
         val label = setupProgress(message) ?: return
         fun point(fraction: Int) = 10 + (diffIndex * 100 + fraction) * 48 / (diffCount * 100)
         var end = 0
@@ -79,14 +82,11 @@ internal class InstallProgress(private val emit: (InstallUpdate) -> Unit) {
                 val (index, count) = diffSet.find(message)?.destructured ?: return
                 diffCount = count.toInt().coerceAtLeast(1)
                 diffIndex = (index.toInt() - 1).coerceIn(0, diffCount - 1)
-                current = current.copy(expectedSeconds = 120 + 160 * diffCount)
-                patches = 0
+                current = current.copy(expectedSeconds = 70 + 90 * diffCount)
                 point(0)
             }
             message.startsWith("Downloading unstripped") -> 6.also { end = 9 }
-            message.startsWith("Downloading diff for OBB") -> point(0).also { end = point(32) }
-            message.startsWith("Downloading diff for APK") -> point(32).also { end = point(48) }
-            message.startsWith("Applying patch") -> point(if (patches++ == 0) 50 else 66)
+            message.startsWith("Downloading diff for OBB") -> point(0).also { end = point(95) }
             message == "Patching APK" -> 58
             message == "Signing" -> 62
             message.startsWith("Reinstalling modded app") -> 65

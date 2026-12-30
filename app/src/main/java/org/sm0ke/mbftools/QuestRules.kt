@@ -97,6 +97,7 @@ internal data class HeadsetCheck(
 internal fun setupProgress(message: String): String? = when {
     message.startsWith("Downloading unstripped") -> "Downloading the game engine"
     message == "Copying APK to temporary location" -> "Staging the game files"
+    message == "Reusing verified game data" -> "Using verified game data from this headset"
     message == "Saving OBB files" -> "Saving game data"
     message == "Patching APK" -> "Patching the game"
     message == "Signing" -> "Signing the modified app"
@@ -104,7 +105,7 @@ internal fun setupProgress(message: String): String? = when {
     message.startsWith("Installing modloader to ") -> "Installing the mod loader"
     message.startsWith("Applying diffs set ") -> "Downgrading Beat Saber · Step " +
         message.removePrefix("Applying diffs set ").substringBefore(' ')
-    message.startsWith("Downloading diff for OBB") -> "Downloading the game data update"
+    message.startsWith("Downloading diff for OBB") -> "Downloading and applying game data"
     message.startsWith("Downloading diff for APK") -> "Downloading the app update"
     message.startsWith("Applying patch") -> "Applying the update. This can take several minutes."
     message.startsWith("Preparing the original APK") -> "Preparing recovery files"
