@@ -1,9 +1,22 @@
 package org.sm0ke.mbftools
 
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.xpath.XPathFactory
 import kotlin.test.*
 
 class ChatLinksTest {
     private val base = "https://chat.mbf.tools/"
+
+    @Test fun shareDialogUsesCurrentSupportSites() {
+        val strings = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+            .parse(File("src/main/res/values/strings.xml"))
+        val message = XPathFactory.newInstance().newXPath()
+            .evaluate("/resources/string[@name='share_logs_message']", strings)
+        assertContains(message, "https://logs.mbf.tools/%1\$s")
+        assertContains(message, base)
+        assertContains(message, "!s %1\$s")
+    }
 
     @Test fun versionLabelIsSafeToInsertInChat() {
         assertEquals("document.documentElement.dataset.mbfVersion='3.6.3-studio';",

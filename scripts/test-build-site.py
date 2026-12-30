@@ -37,6 +37,14 @@ class DownloadPages(unittest.TestCase):
                 self.assertNotIn("<!-- download --><!-- /download -->", page)
             return pages
 
+    def test_release_body_links_stay_plain_text(self):
+        item = release("4.0")
+        item["body"] = '[guide](https://example.org) [unsafe](javascript:demo) <a href="x">raw</a>'
+        body = site["notes"](item).split('<div class="notes">')[1].split("</div>")[0]
+        self.assertIn("[guide](https://example.org)", body)
+        self.assertIn("&lt;a href=&quot;x&quot;&gt;", body)
+        self.assertNotIn("<a", body)
+
     def test_channels(self):
         stable, archive, beta = self.render([
             release("4.0.1-beta.2", True),
