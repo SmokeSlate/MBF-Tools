@@ -259,6 +259,7 @@ class QuestActivity : ComponentActivity() {
         installing = true
         backGuard.isEnabled = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val startedAt = SystemClock.elapsedRealtime()
         val tracker = installPanel()
         job("Checking your installation and available versions", {
             QuestAgent.use(applicationContext) {
@@ -270,7 +271,8 @@ class QuestActivity : ComponentActivity() {
             AppPrefs.setSetupComplete(this,true)
             AppPrefs.setGameSetupPending(this, false)
             AppPrefs.setRequestedVersion(this,null)
-            AppLog.info("Quest","Verified $setupTarget and its core mods.")
+            val durationMs = SystemClock.elapsedRealtime() - startedAt
+            AppLog.info("Quest", "Verified $setupTarget and its mods in ${durationMs} ms.")
             val next = if (setupTarget == TARGET) game(this).putExtra("verified",true)
                 else advanced(this).putExtra("verifiedVersion",setupTarget).putExtra("verifiedPack", includeRecommended)
             startActivity(next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -715,9 +717,11 @@ class QuestActivity : ComponentActivity() {
     private fun confirmRemoval(game: GameInstallation, next: String?) {
         val step = if (next == null) "Reinstall the official game from the Meta Store to play without mods. The store does not restore the local backup."
             else "Reinstall from the Meta Store, start and close Beat Saber, then return to Advanced for $next. The store build must have a compatible downgrade path. You may need to reinstall mods."
+        val cacheNote = if (game.version == TARGET)
+            "MBF Tools can keep 1.35 GB of game data for faster reinstalls when space allows.\n\n" else ""
         AlertDialog.Builder(this).setTitle(if (next == null) "Unmod Game?" else "Switch to $next?")
             .setMessage("This uninstalls Beat Saber ${game.version}. Close the game first.\n\n" +
-                "MBF Tools backs up shared saves before removal. Android app-private data and downloaded music packs can be lost.\n\n$step")
+                "MBF Tools backs up shared saves before removal. Android app-private data and downloaded music packs can be lost.\n\n$cacheNote$step")
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton("Back up and uninstall") { _, _ -> removeGame(game,next) }.show()
     }

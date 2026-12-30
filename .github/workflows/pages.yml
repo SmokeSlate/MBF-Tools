@@ -117,12 +117,13 @@ jobs:
           SOURCE_DATE_EPOCH: '1792551600'
         run: |
           set -euo pipefail
+          cargo test --manifest-path mbf-agent/Cargo.toml --release --locked --offline
           cargo build --manifest-path mbf-agent/Cargo.toml --target aarch64-linux-android --release --locked --offline
           sha256sum -c embedded.sha256
           cp target/aarch64-linux-android/release/mbf-agent ../mbf-source/mbf-site/public/mbf-agent
           cd ..
-          echo 'ceb1fdad5ea6dc8cf4f7c54dc0079d610e1c55470c7cfb2a8932cba48ca7a798  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
-          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 14813272
+          echo '2f435be928685fcac0ac4b4e3e2026c52c2acd704f355f39c0cf94b39206b127  mbf-source/mbf-site/public/mbf-agent' | sha256sum --check --status
+          test "$(wc -c < mbf-source/mbf-site/public/mbf-agent)" -eq 15184952
           cp web/agent_manifest.ts mbf-source/mbf-site/src/agent_manifest.ts
           python3 - <<'PY'
           import hashlib, pathlib, re
